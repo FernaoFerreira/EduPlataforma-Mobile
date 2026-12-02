@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
-import { Animated, StyleSheet, Text, View, AccessibilityInfo, Platform } from 'react-native';
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { Animated, StyleSheet, Text, AccessibilityInfo, Platform } from 'react-native';
 import { cores, espaco, raio, tipografia, sombra } from '../theme';
 
 /**
@@ -18,7 +18,7 @@ const DURACAO_MS = 2600;
 
 export function FeedbackProvider({ children }) {
   const [aviso, setAviso] = useState(null); // { mensagem, tipo }
-  const opacidade = useRef(new Animated.Value(0)).current;
+  const [opacidade] = useState(() => new Animated.Value(0));
   const temporizador = useRef(null);
 
   const esconder = useCallback(() => {
@@ -43,8 +43,10 @@ export function FeedbackProvider({ children }) {
     info: { fundo: cores.primariaEscura },
   }[aviso?.tipo ?? 'sucesso'];
 
+  const valorContexto = useMemo(() => ({ mostrar }), [mostrar]);
+
   return (
-    <FeedbackContext.Provider value={{ mostrar }}>
+    <FeedbackContext.Provider value={valorContexto}>
       {children}
       {aviso && (
         <Animated.View

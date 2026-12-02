@@ -8,6 +8,7 @@ import Botao from '../components/Botao';
 import BotaoFlutuante from '../components/BotaoFlutuante';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import { PERFIS_USUARIO } from '../utils/validadores';
 import { espaco, tipografia } from '../theme';
 
 const TONS = { Administrador: 'info', Professor: 'aviso', Aluno: 'neutro' };
@@ -22,17 +23,11 @@ export default function UsuariosScreen({ navigation }) {
     : dados.usuarios.filter((u) => u.perfil === filtro);
 
   const excluir = (usuario) => {
-    const cursos = dados.cursos.filter((c) => c.professorId === usuario.id).length;
-    const matriculas = dados.matriculas.filter((m) => m.alunoId === usuario.id).length;
-    if (cursos > 0) {
-      mostrar(`${usuario.nome} é responsável por ${cursos} curso(s). Troque o professor antes de excluir.`, 'erro');
+    const resultado = dados.excluirUsuario(usuario.id);
+    if (!resultado.ok) {
+      mostrar(resultado.motivo, 'erro');
       return;
     }
-    if (matriculas > 0) {
-      mostrar(`${usuario.nome} tem ${matriculas} matrícula(s). Cancele-as antes de excluir.`, 'erro');
-      return;
-    }
-    dados.crudUsuarios.remover(usuario.id);
     mostrar('Pessoa excluída.', 'info');
   };
 
@@ -41,7 +36,7 @@ export default function UsuariosScreen({ navigation }) {
       <Tela>
         <CampoSelecao
           rotulo="Filtrar por perfil"
-          opcoes={['Todos', 'Administrador', 'Professor', 'Aluno'].map((p) => ({ valor: p, texto: p }))}
+          opcoes={['Todos', ...PERFIS_USUARIO].map((p) => ({ valor: p, texto: p }))}
           valorSelecionado={filtro}
           onSelecionar={setFiltro}
         />

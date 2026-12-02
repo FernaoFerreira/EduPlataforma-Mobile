@@ -8,6 +8,7 @@ import Botao from '../components/Botao';
 import BotaoFlutuante from '../components/BotaoFlutuante';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import { formatarData } from '../utils/formatadores';
 import { cores, espaco, tipografia } from '../theme';
 
 const FILTROS = [
@@ -79,7 +80,7 @@ export default function MatriculasScreen({ navigation }) {
                 key={matricula.id}
                 titulo={aluno?.nome ?? 'Aluno removido'}
                 descricao={curso?.titulo ?? 'Curso removido'}
-                detalhe={`Matriculado em ${new Date(matricula.data).toLocaleDateString('pt-BR')}`}
+                detalhe={`Matriculado em ${formatarData(matricula.data)}`}
                 faixa={matricula.concluida ? cores.sucesso : cores.borda}
                 etiquetas={[
                   <Etiqueta

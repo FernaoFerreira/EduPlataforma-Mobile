@@ -10,14 +10,28 @@ dist/
 build/
 web-build/
 
-# Ambiente
+# Ambiente e segredos
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+
+# Chaves e credenciais mobile
+*.keystore
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+
+# Cobertura de testes
+coverage/
+my-app/coverage/
 
 # Android
 android/.gradle/
-android/local.properties/
+android/local.properties
 android/app/build/
 android/build/
 android/.cxx/

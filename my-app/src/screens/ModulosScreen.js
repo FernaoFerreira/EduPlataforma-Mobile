@@ -7,7 +7,9 @@ import Botao from '../components/Botao';
 import { BotaoAcao } from '../components/LinhaLista';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
-import { cores, espaco, raio, tipografia, alvo } from '../theme';
+import { validarModulo, validarAula } from '../utils/validadores';
+import { proximaOrdem } from '../utils/regrasNegocio';
+import { cores, espaco, tipografia, alvo } from '../theme';
 
 /**
  * Hierarquia curso → módulo → aula em uma única tela, com módulos
@@ -18,7 +20,7 @@ import { cores, espaco, raio, tipografia, alvo } from '../theme';
  * tela esconderia justamente a estrutura que o usuário veio conferir.
  */
 export default function ModulosScreen({ navigation, route }) {
-  const { cursoId } = route.params;
+  const { cursoId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
   const curso = dados.cursoPorId(cursoId);
@@ -45,14 +47,15 @@ export default function ModulosScreen({ navigation, route }) {
   const modulos = dados.modulosDoCurso(cursoId);
 
   const adicionarModulo = () => {
-    if (!novoModulo.trim()) {
-      setErroModulo('Informe o título do módulo.');
+    const validacao = validarModulo({ titulo: novoModulo });
+    if (!validacao.valido) {
+      setErroModulo(validacao.erro);
       return;
     }
     dados.crudModulos.criar({
       cursoId,
-      titulo: novoModulo.trim(),
-      ordem: modulos.length + 1,
+      titulo: validacao.dados.titulo,
+      ordem: proximaOrdem(modulos),
     });
     setNovoModulo('');
     setErroModulo(null);
@@ -60,16 +63,16 @@ export default function ModulosScreen({ navigation, route }) {
   };
 
   const adicionarAula = (moduloId) => {
-    const titulo = (novaAula[moduloId] ?? '').trim();
-    if (!titulo) {
-      mostrar('Informe o título da aula.', 'erro');
+    const validacao = validarAula({ titulo: novaAula[moduloId] ?? '' });
+    if (!validacao.valido) {
+      mostrar(validacao.erro, 'erro');
       return;
     }
     dados.crudAulas.criar({
       moduloId,
-      titulo,
-      duracaoMin: 10,
-      ordem: dados.aulasDoModulo(moduloId).length + 1,
+      titulo: validacao.dados.titulo,
+      duracaoMin: validacao.dados.duracaoMin,
+      ordem: proximaOrdem(dados.aulasDoModulo(moduloId)),
     });
     setNovaAula((atual) => ({ ...atual, [moduloId]: '' }));
     mostrar('Aula adicionada.');

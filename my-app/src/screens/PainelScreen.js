@@ -5,9 +5,8 @@ import { Trilha, CartaoMetrica } from '../components/Trilha';
 import { Cartao, Etiqueta, TituloSecao } from '../components/Cartao';
 import Botao from '../components/Botao';
 import { useDados } from '../context/DadosContext';
+import { formatarMoeda } from '../utils/formatadores';
 import { cores, espaco, tipografia } from '../theme';
-
-const moeda = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export default function PainelScreen({ navigation }) {
   const dados = useDados();
@@ -58,8 +57,8 @@ export default function PainelScreen({ navigation }) {
         />
         <CartaoMetrica
           rotulo="Receita confirmada"
-          valor={moeda(dados.receitaConfirmada())}
-          apoio={`${moeda(dados.receitaPendente())} pendentes`}
+          valor={formatarMoeda(dados.receitaConfirmada())}
+          apoio={`${formatarMoeda(dados.receitaPendente())} pendentes`}
           onPress={() => irPara('AbaFinanceiro', 'Financeiro')}
           dica="Abre a área financeira"
         />

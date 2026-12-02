@@ -6,6 +6,7 @@ import Botao from '../components/Botao';
 import { EstadoVazio } from '../components/Cartao';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import { validarMatricula } from '../utils/validadores';
 import { espaco } from '../theme';
 
 export default function MatriculaFormScreen({ navigation }) {
@@ -36,24 +37,20 @@ export default function MatriculaFormScreen({ navigation }) {
   }
 
   const salvar = () => {
-    const novos = {};
-    if (!cursoId) novos.curso = 'Escolha o curso.';
-    if (!alunoId) novos.aluno = 'Escolha o aluno.';
+    const resultado = validarMatricula(
+      { cursoId, alunoId },
+      { cursos: dados.cursos, alunos, matriculasExistentes: dados.matriculas }
+    );
 
-    if (!novos.curso && !novos.aluno) {
-      const jaExiste = dados.matriculas.some((m) => m.cursoId === cursoId && m.alunoId === alunoId);
-      if (jaExiste) novos.aluno = 'Este aluno já está matriculado neste curso.';
-    }
-
-    setErros(novos);
-    if (Object.keys(novos).length) {
+    setErros(resultado.erros);
+    if (!resultado.valido) {
       mostrar('Verifique os campos destacados.', 'erro');
       return;
     }
 
     dados.crudMatriculas.criar({
-      cursoId,
-      alunoId,
+      cursoId: resultado.dados.cursoId,
+      alunoId: resultado.dados.alunoId,
       data: new Date().toISOString().slice(0, 10),
       concluida: false,
       certificadoEmitido: false,

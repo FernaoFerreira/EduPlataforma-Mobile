@@ -5,6 +5,7 @@ import { Cartao, EstadoVazio } from '../components/Cartao';
 import Botao from '../components/Botao';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import { formatarData } from '../utils/formatadores';
 import { cores, espaco, raio, tipografia } from '../theme';
 
 /**
@@ -13,7 +14,7 @@ import { cores, espaco, raio, tipografia } from '../theme';
  * traz o gesto de arrastar para baixo além do botão "Fechar".
  */
 export default function CertificadoScreen({ navigation, route }) {
-  const { matriculaId } = route.params;
+  const { matriculaId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
 
@@ -34,7 +35,11 @@ export default function CertificadoScreen({ navigation, route }) {
   const professor = curso ? dados.usuarioPorId(curso.professorId) : null;
 
   const emitir = () => {
-    dados.emitirCertificado(matricula.id);
+    const resultado = dados.emitirCertificado(matricula.id);
+    if (!resultado.ok) {
+      mostrar(resultado.motivo, 'erro');
+      return;
+    }
     mostrar('Certificado emitido.');
   };
 
@@ -51,20 +56,26 @@ export default function CertificadoScreen({ navigation, route }) {
           {curso?.cargaHoraria ?? 0} horas · Responsável: {professor?.nome ?? 'não definido'}
         </Text>
         <Text style={estilos.rodape}>
-          Matrícula em {new Date(matricula.data).toLocaleDateString('pt-BR')}
+          Matrícula em {formatarData(matricula.data)}
         </Text>
       </View>
 
       <Cartao estilo={{ marginTop: espaco.lg }}>
         <Text style={tipografia.corpoForte}>
-          {matricula.certificadoEmitido ? 'Certificado já emitido' : 'Certificado ainda não emitido'}
+          {matricula.certificadoEmitido
+            ? 'Certificado já emitido'
+            : matricula.concluida
+              ? 'Certificado ainda não emitido'
+              : 'Curso ainda em andamento'}
         </Text>
         <Text style={[tipografia.apoio, { marginTop: espaco.xs, marginBottom: espaco.md }]}>
           {matricula.certificadoEmitido
             ? 'O registro consta como emitido para esta matrícula.'
-            : 'A emissão registra a data e marca a matrícula como certificada.'}
+            : matricula.concluida
+              ? 'A emissão registra a data e marca a matrícula como certificada.'
+              : 'Conclua a matrícula na listagem antes de emitir o certificado.'}
         </Text>
-        {!matricula.certificadoEmitido && (
+        {matricula.concluida && !matricula.certificadoEmitido && (
           <Botao titulo="Emitir certificado" onPress={emitir} dica="Registra a emissão do certificado" />
         )}
       </Cartao>

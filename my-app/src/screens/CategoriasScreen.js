@@ -13,16 +13,11 @@ export default function CategoriasScreen({ navigation }) {
   const { mostrar } = useFeedback();
 
   const excluir = (categoria) => {
-    const emUso = dados.cursosDaCategoria(categoria.id).length;
-    if (emUso > 0) {
-      // Bloqueio explicado: a mensagem diz o motivo e o caminho para resolver.
-      mostrar(
-        `"${categoria.nome}" tem ${emUso} curso(s). Altere a categoria desses cursos antes de excluir.`,
-        'erro'
-      );
+    const resultado = dados.excluirCategoria(categoria.id);
+    if (!resultado.ok) {
+      mostrar(resultado.motivo, 'erro');
       return;
     }
-    dados.crudCategorias.remover(categoria.id);
     mostrar('Categoria excluída.', 'info');
   };
 

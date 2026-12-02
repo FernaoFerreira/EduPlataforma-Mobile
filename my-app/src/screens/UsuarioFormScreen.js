@@ -6,12 +6,11 @@ import CampoSelecao from '../components/CampoSelecao';
 import Botao from '../components/Botao';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import { validarUsuario, PERFIS_USUARIO } from '../utils/validadores';
 import { espaco } from '../theme';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
 export default function UsuarioFormScreen({ navigation, route }) {
-  const { usuarioId } = route.params ?? {};
+  const { usuarioId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
 
@@ -31,22 +30,15 @@ export default function UsuarioFormScreen({ navigation, route }) {
   };
 
   const salvar = () => {
-    const novos = {};
-    if (!form.nome.trim()) novos.nome = 'Informe o nome completo.';
-    if (!form.email.trim()) novos.email = 'Informe o e-mail.';
-    else if (!EMAIL.test(form.email.trim())) novos.email = 'Use um e-mail válido, como nome@dominio.com.';
-    else if (dados.usuarios.some((u) => u.email.toLowerCase() === form.email.trim().toLowerCase() && u.id !== usuarioId))
-      novos.email = 'Este e-mail já está cadastrado.';
-
-    setErros(novos);
-    if (Object.keys(novos).length) {
+    const resultado = validarUsuario(form, dados.usuarios, usuarioId);
+    setErros(resultado.erros);
+    if (!resultado.valido) {
       mostrar('Verifique os campos destacados.', 'erro');
       return;
     }
 
-    const payload = { nome: form.nome.trim(), email: form.email.trim(), perfil: form.perfil };
-    if (edicao) dados.crudUsuarios.atualizar(usuarioId, payload);
-    else dados.crudUsuarios.criar(payload);
+    if (edicao) dados.crudUsuarios.atualizar(usuarioId, resultado.dados);
+    else dados.crudUsuarios.criar(resultado.dados);
 
     mostrar(edicao ? 'Cadastro atualizado.' : 'Pessoa cadastrada.');
     navigation.goBack();
@@ -76,9 +68,10 @@ export default function UsuarioFormScreen({ navigation, route }) {
       />
       <CampoSelecao
         rotulo="Perfil"
-        opcoes={['Administrador', 'Professor', 'Aluno'].map((p) => ({ valor: p, texto: p }))}
+        opcoes={PERFIS_USUARIO.map((p) => ({ valor: p, texto: p }))}
         valorSelecionado={form.perfil}
         onSelecionar={campo('perfil')}
+        erro={erros.perfil}
         obrigatorio
       />
       <View style={estilos.acoes}>

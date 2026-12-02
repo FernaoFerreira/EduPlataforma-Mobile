@@ -38,13 +38,14 @@ export function Cartao({ children, onPress, faixa, rotuloAcessivel, dica, estilo
  * disponível a quem não distingue as cores (WCAG 1.4.1 — uso de cor).
  */
 export function Etiqueta({ texto, tom = 'neutro' }) {
-  const tons = {
+  const paletaTons = {
     sucesso: { fundo: cores.sucessoClaro, texto: cores.sucesso },
     aviso: { fundo: cores.avisoClaro, texto: cores.aviso },
     erro: { fundo: cores.erroClaro, texto: cores.erro },
     info: { fundo: cores.primariaClara, texto: cores.primariaEscura },
     neutro: { fundo: cores.fundo, texto: cores.textoSecundario },
-  }[tom];
+  };
+  const tons = paletaTons[tom] || paletaTons.neutro;
 
   return (
     <View style={[estilos.etiqueta, { backgroundColor: tons.fundo }]}>

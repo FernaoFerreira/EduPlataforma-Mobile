@@ -5,10 +5,11 @@ import CampoTexto from '../components/CampoTexto';
 import Botao from '../components/Botao';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import { validarCategoria } from '../utils/validadores';
 import { espaco } from '../theme';
 
 export default function CategoriaFormScreen({ navigation, route }) {
-  const { categoriaId } = route.params ?? {};
+  const { categoriaId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
 
@@ -20,24 +21,15 @@ export default function CategoriaFormScreen({ navigation, route }) {
   const [erro, setErro] = useState(null);
 
   const salvar = () => {
-    const limpo = nome.trim();
-    if (!limpo) {
-      setErro('Informe o nome da categoria.');
-      mostrar('Verifique os campos destacados.', 'erro');
-      return;
-    }
-    const duplicada = dados.categorias.some(
-      (c) => c.nome.toLowerCase() === limpo.toLowerCase() && c.id !== categoriaId
-    );
-    if (duplicada) {
-      setErro('Já existe uma categoria com este nome.');
+    const resultado = validarCategoria({ nome, descricao }, dados.categorias, categoriaId);
+    if (!resultado.valido) {
+      setErro(resultado.erros.nome || resultado.erros.descricao);
       mostrar('Verifique os campos destacados.', 'erro');
       return;
     }
 
-    const payload = { nome: limpo, descricao: descricao.trim() };
-    if (edicao) dados.crudCategorias.atualizar(categoriaId, payload);
-    else dados.crudCategorias.criar(payload);
+    if (edicao) dados.crudCategorias.atualizar(categoriaId, resultado.dados);
+    else dados.crudCategorias.criar(resultado.dados);
 
     mostrar(edicao ? 'Categoria atualizada.' : 'Categoria criada.');
     navigation.goBack();

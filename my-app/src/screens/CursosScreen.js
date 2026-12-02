@@ -1,5 +1,5 @@
 import React, { useState, useLayoutEffect, useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Tela from '../components/Tela';
 import LinhaLista, { BotaoAcao } from '../components/LinhaLista';
 import { Etiqueta, EstadoVazio } from '../components/Cartao';
@@ -9,7 +9,6 @@ import BotaoFlutuante from '../components/BotaoFlutuante';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { cores, espaco, tipografia, alvo, raio } from '../theme';
-import { Pressable } from 'react-native';
 
 export default function CursosScreen({ navigation }) {
   const dados = useDados();

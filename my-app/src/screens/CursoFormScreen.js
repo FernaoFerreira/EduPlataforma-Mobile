@@ -7,10 +7,11 @@ import Botao from '../components/Botao';
 import { TituloSecao } from '../components/Cartao';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import { validarCurso } from '../utils/validadores';
 import { cores, espaco, raio, tipografia, alvo } from '../theme';
 
 export default function CursoFormScreen({ navigation, route }) {
-  const { cursoId } = route.params ?? {};
+  const { cursoId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
 
@@ -34,52 +35,28 @@ export default function CursoFormScreen({ navigation, route }) {
     if (erros[chave]) setErros((atual) => ({ ...atual, [chave]: null }));
   };
 
-  /** Mensagens dizem o que está errado e como corrigir, nunca só "inválido". */
-  const validar = () => {
-    const novos = {};
-    if (!form.titulo.trim()) novos.titulo = 'Informe o título do curso.';
-    else if (form.titulo.trim().length < 3) novos.titulo = 'O título precisa ter ao menos 3 caracteres.';
-    if (!form.categoriaId) novos.categoriaId = 'Escolha uma categoria.';
-    if (!form.professorId) novos.professorId = 'Escolha o professor responsável.';
-
-    const carga = Number(form.cargaHoraria);
-    if (!form.cargaHoraria.trim()) novos.cargaHoraria = 'Informe a carga horária em horas.';
-    else if (!Number.isFinite(carga) || carga <= 0) novos.cargaHoraria = 'A carga horária deve ser um número maior que zero.';
-
-    const preco = Number(form.preco.replace(',', '.'));
-    if (!form.preco.trim()) novos.preco = 'Informe o preço. Use 0 para cursos gratuitos.';
-    else if (!Number.isFinite(preco) || preco < 0) novos.preco = 'O preço deve ser um número igual ou maior que zero.';
-
-    setErros(novos);
-    return Object.keys(novos).length === 0;
-  };
+  const professores = dados.professores();
 
   const salvar = () => {
-    if (!validar()) {
+    const resultado = validarCurso(form, {
+      categorias: dados.categorias,
+      professores,
+    });
+    setErros(resultado.erros);
+
+    if (!resultado.valido) {
       mostrar('Verifique os campos destacados.', 'erro');
       return;
     }
     setSalvando(true);
 
-    const dadosCurso = {
-      titulo: form.titulo.trim(),
-      descricao: form.descricao.trim(),
-      categoriaId: form.categoriaId,
-      professorId: form.professorId,
-      cargaHoraria: Number(form.cargaHoraria),
-      preco: Number(form.preco.replace(',', '.')),
-      publicado: form.publicado,
-    };
-
-    if (edicao) dados.crudCursos.atualizar(cursoId, dadosCurso);
-    else dados.crudCursos.criar(dadosCurso);
+    if (edicao) dados.crudCursos.atualizar(cursoId, resultado.dados);
+    else dados.crudCursos.criar(resultado.dados);
 
     setSalvando(false);
     mostrar(edicao ? 'Curso atualizado.' : 'Curso cadastrado.');
     navigation.goBack();
   };
-
-  const professores = dados.professores();
 
   return (
     <Tela>

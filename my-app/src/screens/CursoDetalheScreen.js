@@ -4,12 +4,11 @@ import Tela from '../components/Tela';
 import { Cartao, Etiqueta, TituloSecao, EstadoVazio } from '../components/Cartao';
 import Botao from '../components/Botao';
 import { useDados } from '../context/DadosContext';
+import { formatarMoeda } from '../utils/formatadores';
 import { cores, espaco, tipografia } from '../theme';
 
-const moeda = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
 export default function CursoDetalheScreen({ navigation, route }) {
-  const { cursoId } = route.params;
+  const { cursoId } = route?.params ?? {};
   const dados = useDados();
   const curso = dados.cursoPorId(cursoId);
 
@@ -50,7 +49,7 @@ export default function CursoDetalheScreen({ navigation, route }) {
       <Cartao>
         <Info rotulo="Professor responsável" valor={professor?.nome ?? 'Não definido'} />
         <Info rotulo="Carga horária" valor={`${curso.cargaHoraria} horas`} />
-        <Info rotulo="Preço" valor={curso.preco > 0 ? moeda(curso.preco) : 'Gratuito'} />
+        <Info rotulo="Preço" valor={curso.preco > 0 ? formatarMoeda(curso.preco) : 'Gratuito'} />
         <Info rotulo="Conteúdo" valor={`${modulos.length} módulos, ${totalAulas} aulas`} ultimo />
       </Cartao>
 

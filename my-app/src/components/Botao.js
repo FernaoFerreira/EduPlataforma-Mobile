@@ -23,7 +23,7 @@ export default function Botao({
   estilo,
 }) {
   const inativo = desabilitado || carregando;
-  const v = variantes[variante];
+  const v = variantes[variante] || variantes.primaria;
 
   return (
     <Pressable

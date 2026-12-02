@@ -1,0 +1,348 @@
+import React from 'react';
+import { Alert } from 'react-native';
+import { render, fireEvent } from '@testing-library/react-native';
+import { DadosProvider } from '../context/DadosContext';
+import { FeedbackProvider } from '../context/FeedbackContext';
+import PainelScreen from '../screens/PainelScreen';
+import CursosScreen from '../screens/CursosScreen';
+import CursoDetalheScreen from '../screens/CursoDetalheScreen';
+import CursoFormScreen from '../screens/CursoFormScreen';
+import ModulosScreen from '../screens/ModulosScreen';
+import CategoriasScreen from '../screens/CategoriasScreen';
+import CategoriaFormScreen from '../screens/CategoriaFormScreen';
+import UsuariosScreen from '../screens/UsuariosScreen';
+import UsuarioFormScreen from '../screens/UsuarioFormScreen';
+import MatriculasScreen from '../screens/MatriculasScreen';
+import MatriculaFormScreen from '../screens/MatriculaFormScreen';
+import CertificadoScreen from '../screens/CertificadoScreen';
+import FinanceiroScreen from '../screens/FinanceiroScreen';
+
+function renderComProvedores(ui, dadosIniciais) {
+  return render(
+    <DadosProvider dadosIniciais={dadosIniciais}>
+      <FeedbackProvider>{ui}</FeedbackProvider>
+    </DadosProvider>
+  );
+}
+
+function criarNavegacaoMock() {
+  return {
+    navigate: jest.fn(),
+    goBack: jest.fn(),
+    setOptions: jest.fn(),
+  };
+}
+
+describe('Telas e fluxos completos do sistema', () => {
+  it('PainelScreen exibe métricas reais, alerta de certificados pendentes e navega pelos atalhos', async () => {
+    const nav = criarNavegacaoMock();
+    const { getByText, getByRole, getByLabelText } = await renderComProvedores(
+      <PainelScreen navigation={nav} />
+    );
+
+    expect(getByText('Visão geral da plataforma')).toBeTruthy();
+    expect(getByText(/3 cursos cadastrados, 2 publicados/)).toBeTruthy();
+    expect(getByText(/aluno concluiu um curso e ainda não recebeu o certificado/)).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Categorias: 3 registros'));
+    expect(nav.navigate).toHaveBeenCalledWith('Categorias');
+
+    await fireEvent.press(getByLabelText('Pessoas: 6'));
+    expect(nav.navigate).toHaveBeenCalledWith('AbaPessoas', { screen: 'Usuarios' });
+
+    await fireEvent.press(getByRole('button', { name: 'Ver matrículas concluídas' }));
+    expect(nav.navigate).toHaveBeenCalledWith('AbaMatriculas', { screen: 'Matriculas' });
+
+    await fireEvent.press(getByRole('button', { name: 'Cadastrar curso' }));
+    expect(nav.navigate).toHaveBeenCalledWith('AbaCursos', { screen: 'CursoForm', params: {} });
+
+    await fireEvent.press(getByRole('button', { name: 'Matricular aluno' }));
+    expect(nav.navigate).toHaveBeenCalledWith('AbaMatriculas', { screen: 'MatriculaForm' });
+  });
+
+  it('CursosScreen filtra por busca e categoria, limpa filtros, navega e exclui curso', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, botoes) => {
+      botoes.find((b) => b.style === 'destructive').onPress();
+    });
+    const nav = criarNavegacaoMock();
+    const { getByLabelText, getByText, getByRole } = await renderComProvedores(
+      <CursosScreen navigation={nav} />
+    );
+
+    expect(nav.setOptions).toHaveBeenCalled();
+    expect(getByText('3 cursos encontrados')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Categoria Design'));
+    expect(getByText('1 curso encontrado')).toBeTruthy();
+
+    await fireEvent.changeText(getByLabelText('Buscar curso'), 'inexistente');
+    expect(getByText('Nenhum curso corresponde ao filtro')).toBeTruthy();
+
+    await fireEvent.press(getByRole('button', { name: 'Limpar filtros' }));
+    expect(getByText('3 cursos encontrados')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Módulos de React Native do zero'));
+    expect(nav.navigate).toHaveBeenCalledWith('Modulos', { cursoId: 'cur-1' });
+
+    await fireEvent.press(getByLabelText('Excluir Fundamentos de interface'));
+    expect(getByText('2 cursos encontrados')).toBeTruthy();
+
+    await fireEvent.press(getByRole('button', { name: 'Novo curso' }));
+    expect(nav.navigate).toHaveBeenCalledWith('CursoForm', {});
+    alertSpy.mockRestore();
+  });
+
+  it('CursoDetalheScreen renderiza curso existente e trata curso removido ou sem módulos', async () => {
+    const nav = criarNavegacaoMock();
+    const { getByText, getByRole, unmount } = await renderComProvedores(
+      <CursoDetalheScreen navigation={nav} route={{ params: { cursoId: 'cur-1' } }} />
+    );
+
+    expect(getByText('React Native do zero')).toBeTruthy();
+    expect(getByText('Ana Ribeiro')).toBeTruthy();
+    await fireEvent.press(getByRole('button', { name: 'Editar curso' }));
+    expect(nav.navigate).toHaveBeenCalledWith('CursoForm', { cursoId: 'cur-1' });
+    await unmount();
+
+    const { getByText: getTextoVazio, getByRole: getBotaoVazio } = await renderComProvedores(
+      <CursoDetalheScreen navigation={nav} route={{ params: { cursoId: 'inexistente' } }} />
+    );
+    expect(getTextoVazio('Curso não encontrado')).toBeTruthy();
+    await fireEvent.press(getBotaoVazio('button', { name: 'Voltar para cursos' }));
+    expect(nav.goBack).toHaveBeenCalled();
+  });
+
+  it('CursoFormScreen valida campos obrigatórios, cadastra novo curso e edita existente', async () => {
+    const nav = criarNavegacaoMock();
+    const { getByRole, getByLabelText, getByText, unmount } = await renderComProvedores(
+      <CursoFormScreen navigation={nav} route={{ params: {} }} />
+    );
+
+    await fireEvent.press(getByRole('button', { name: 'Cadastrar curso' }));
+    expect(getByText(/Informe o título do curso\./)).toBeTruthy();
+    expect(getByText(/Escolha uma categoria\./)).toBeTruthy();
+
+    await fireEvent.changeText(getByLabelText('Título, campo obrigatório'), 'Testes Automatizados');
+    await fireEvent.changeText(getByLabelText('Descrição'), 'Jest e RNTL');
+    await fireEvent.press(getByLabelText('Programação'));
+    await fireEvent.press(getByLabelText('Ana Ribeiro'));
+    await fireEvent.changeText(getByLabelText('Carga horária (horas), campo obrigatório'), '24');
+    await fireEvent.changeText(getByLabelText('Preço (R$), campo obrigatório'), '149,90');
+    await fireEvent.press(getByRole('switch', { name: 'Curso publicado' }));
+
+    await fireEvent.press(getByRole('button', { name: 'Cadastrar curso' }));
+    expect(nav.goBack).toHaveBeenCalledTimes(1);
+    await unmount();
+
+    const navEdicao = criarNavegacaoMock();
+    const { getByRole: getRoleEdicao } = await renderComProvedores(
+      <CursoFormScreen navigation={navEdicao} route={{ params: { cursoId: 'cur-1' } }} />
+    );
+    await fireEvent.press(getRoleEdicao('button', { name: 'Salvar alterações' }));
+    expect(navEdicao.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('ModulosScreen adiciona módulos, expande acordeão, cria e remove aulas e exclui módulo', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, botoes) => {
+      const confirmar = botoes.find((b) => b.style === 'destructive');
+      if (confirmar) confirmar.onPress();
+    });
+
+    const nav = criarNavegacaoMock();
+    const { getByLabelText, getByRole, getByText, unmount } = await renderComProvedores(
+      <ModulosScreen navigation={nav} route={{ params: { cursoId: 'cur-1' } }} />
+    );
+
+    await fireEvent.press(getByRole('button', { name: 'Adicionar módulo' }));
+    expect(getByText(/Informe o título do módulo\./)).toBeTruthy();
+
+    await fireEvent.changeText(getByLabelText('Título do módulo, campo obrigatório'), 'Testes e Qualidade');
+    await fireEvent.press(getByRole('button', { name: 'Adicionar módulo' }));
+    expect(getByText('Módulos (3)')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText(/Módulo 1: Preparando o ambiente/));
+    expect(getByText('1. Instalando o Expo')).toBeTruthy();
+
+    // Tenta criar aula vazia -> mensagem de erro
+    await fireEvent.press(getByRole('button', { name: 'Adicionar aula' }));
+    expect(getByText('Informe o título da aula.')).toBeTruthy();
+
+    await fireEvent.changeText(getByLabelText('Nova aula'), 'Configurando ESLint');
+    await fireEvent.press(getByRole('button', { name: 'Adicionar aula' }));
+    expect(getByText('3. Configurando ESLint')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Excluir aula Configurando ESLint'));
+    await fireEvent.press(getByRole('button', { name: 'Excluir módulo' }));
+    expect(getByText('Módulos (2)')).toBeTruthy();
+    await unmount();
+
+    // Curso inexistente
+    const { getByText: getInexistente } = await renderComProvedores(
+      <ModulosScreen navigation={nav} route={{ params: { cursoId: 'inexistente' } }} />
+    );
+    expect(getInexistente('Curso não encontrado')).toBeTruthy();
+
+    alertSpy.mockRestore();
+  });
+
+  it('CategoriasScreen e CategoriaFormScreen criam, editam, validam duplicidade e bloqueiam exclusão em uso', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, botoes) => {
+      botoes.find((b) => b.style === 'destructive').onPress();
+    });
+    const nav = criarNavegacaoMock();
+
+    const { getByLabelText, getByText, unmount } = await renderComProvedores(
+      <CategoriasScreen navigation={nav} />
+    );
+
+    await fireEvent.press(getByLabelText('Excluir Programação'));
+    expect(getByText(/Altere a categoria desses cursos antes de excluir/)).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Excluir Negócios'));
+    expect(getByText('Categoria excluída.')).toBeTruthy();
+    await unmount();
+
+    const navForm = criarNavegacaoMock();
+    const { getByLabelText: getLabelForm, getByRole: getRoleForm, getByText: getTextForm, unmount: unmountForm } =
+      await renderComProvedores(<CategoriaFormScreen navigation={navForm} route={{ params: {} }} />);
+
+    await fireEvent.changeText(getLabelForm('Nome, campo obrigatório'), 'Programação');
+    await fireEvent.press(getRoleForm('button', { name: 'Criar categoria' }));
+    expect(getTextForm(/Já existe uma categoria com este nome/)).toBeTruthy();
+
+    await fireEvent.changeText(getLabelForm('Nome, campo obrigatório'), 'Segurança da Informação');
+    await fireEvent.press(getRoleForm('button', { name: 'Criar categoria' }));
+    expect(navForm.goBack).toHaveBeenCalledTimes(1);
+    await unmountForm();
+
+    const navEdit = criarNavegacaoMock();
+    const { getByRole: getRoleEdit } = await renderComProvedores(
+      <CategoriaFormScreen navigation={navEdit} route={{ params: { categoriaId: 'cat-1' } }} />
+    );
+    await fireEvent.press(getRoleEdit('button', { name: 'Salvar alterações' }));
+    expect(navEdit.goBack).toHaveBeenCalledTimes(1);
+
+    alertSpy.mockRestore();
+  });
+
+  it('UsuariosScreen e UsuarioFormScreen filtram perfis, validam cadastro e impedem exclusão com vínculos', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, botoes) => {
+      botoes.find((b) => b.style === 'destructive').onPress();
+    });
+    const nav = criarNavegacaoMock();
+    const { getByLabelText, getByText, unmount } = await renderComProvedores(
+      <UsuariosScreen navigation={nav} />
+    );
+
+    await fireEvent.press(getByLabelText('Professor'));
+    expect(getByText('2 pessoas')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Excluir Ana Ribeiro'));
+    expect(getByText(/Troque o professor antes de excluir/)).toBeTruthy();
+
+    // Administrador Fábio Correia não possui vínculos -> pode ser excluído
+    await fireEvent.press(getByLabelText('Todos'));
+    await fireEvent.press(getByLabelText('Excluir Fábio Correia'));
+    expect(getByText('Pessoa excluída.')).toBeTruthy();
+    await unmount();
+
+    const navForm = criarNavegacaoMock();
+    const { getByLabelText: getLabelForm, getByRole: getRoleForm, getByText: getTextForm, unmount: unmountForm } =
+      await renderComProvedores(<UsuarioFormScreen navigation={navForm} route={{ params: {} }} />);
+
+    await fireEvent.press(getRoleForm('button', { name: 'Cadastrar pessoa' }));
+    expect(getTextForm(/Informe o nome completo/)).toBeTruthy();
+
+    await fireEvent.changeText(getLabelForm('Nome completo, campo obrigatório'), 'Marina Lopes');
+    await fireEvent.changeText(getLabelForm('E-mail, campo obrigatório'), 'marina@exemplo.com');
+    await fireEvent.press(getRoleForm('button', { name: 'Cadastrar pessoa' }));
+    expect(navForm.goBack).toHaveBeenCalledTimes(1);
+    await unmountForm();
+
+    const navEdit = criarNavegacaoMock();
+    const { getByRole: getRoleEdit } = await renderComProvedores(
+      <UsuarioFormScreen navigation={navEdit} route={{ params: { usuarioId: 'usr-1' } }} />
+    );
+    await fireEvent.press(getRoleEdit('button', { name: 'Salvar alterações' }));
+    expect(navEdit.goBack).toHaveBeenCalledTimes(1);
+
+    alertSpy.mockRestore();
+  });
+
+  it('MatriculasScreen, MatriculaFormScreen e CertificadoScreen cobrem o ciclo completo de matrícula e certificação', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, botoes) => {
+      botoes.find((b) => b.style === 'destructive').onPress();
+    });
+    const nav = criarNavegacaoMock();
+    const { getByLabelText, getByText, unmount } = await renderComProvedores(
+      <MatriculasScreen navigation={nav} />
+    );
+
+    await fireEvent.press(getByLabelText('Em andamento'));
+    expect(getByText('2 matrículas')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Concluídas'));
+    expect(getByText('2 matrículas')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('A certificar'));
+    expect(getByText('1 matrícula')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Todas'));
+    await fireEvent.press(getByLabelText('Marcar como concluído para Diego Prado'));
+    expect(getByText(/Diego Prado concluiu/)).toBeTruthy();
+    await unmount();
+
+    // Formulário de matrícula: bloqueia duplicidade e registra nova matrícula válida
+    const navMat = criarNavegacaoMock();
+    const { getByLabelText: getLabelMat, getByRole: getRoleMat, getByText: getTextMat, unmount: unmountMat } =
+      await renderComProvedores(<MatriculaFormScreen navigation={navMat} />);
+
+    await fireEvent.press(getLabelMat('React Native do zero'));
+    await fireEvent.press(getLabelMat('Carla Menezes'));
+    await fireEvent.press(getRoleMat('button', { name: 'Registrar matrícula' }));
+    expect(getTextMat(/já está matriculado neste curso/)).toBeTruthy();
+
+    await fireEvent.press(getLabelMat('Elisa Nunes'));
+    await fireEvent.press(getRoleMat('button', { name: 'Registrar matrícula' }));
+    expect(navMat.goBack).toHaveBeenCalledTimes(1);
+    await unmountMat();
+
+    // MatriculaFormScreen quando não há cursos publicados
+    const { getByText: getTextSemCursos, unmount: unmountSemCursos } = await renderComProvedores(
+      <MatriculaFormScreen navigation={navMat} />,
+      { cursos: [] }
+    );
+    expect(getTextSemCursos('Ainda não é possível matricular')).toBeTruthy();
+    await unmountSemCursos();
+
+    // CertificadoScreen: mat-3 está concluída mas sem certificado emitido
+    const navCert = criarNavegacaoMock();
+    const { getByRole: getRoleCert, getByText: getTextCert, unmount: unmountCert } = await renderComProvedores(
+      <CertificadoScreen navigation={navCert} route={{ params: { matriculaId: 'mat-3' } }} />
+    );
+    expect(getTextCert('Certificado ainda não emitido')).toBeTruthy();
+    await fireEvent.press(getRoleCert('button', { name: 'Emitir certificado' }));
+    expect(getTextCert('Certificado já emitido')).toBeTruthy();
+    await unmountCert();
+
+    // CertificadoScreen com matrícula inexistente
+    const { getByText: getCertVazio } = await renderComProvedores(
+      <CertificadoScreen navigation={navCert} route={{ params: { matriculaId: 'inexistente' } }} />
+    );
+    expect(getCertVazio('Matrícula não encontrada')).toBeTruthy();
+    alertSpy.mockRestore();
+  });
+
+  it('FinanceiroScreen alterna status de assinatura e registra pagamento pendente', async () => {
+    const { getByLabelText, getByText, getAllByText } = await renderComProvedores(<FinanceiroScreen />);
+
+    expect(getAllByText('Mensal').length).toBeGreaterThanOrEqual(1);
+    expect(getAllByText('Anual').length).toBeGreaterThanOrEqual(1);
+
+    await fireEvent.press(getByLabelText('Cancelar assinatura de Carla Menezes'));
+    expect(getByText('Assinatura cancelada.')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText(/Registrar pagamento de/));
+    expect(getByText('Pagamento registrado.')).toBeTruthy();
+  });
+});

@@ -6,9 +6,8 @@ import { CartaoMetrica } from '../components/Trilha';
 import { BotaoAcao } from '../components/LinhaLista';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import { formatarMoeda, formatarData } from '../utils/formatadores';
 import { cores, espaco, tipografia } from '../theme';
-
-const moeda = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export default function FinanceiroScreen() {
   const dados = useDados();
@@ -21,12 +20,12 @@ export default function FinanceiroScreen() {
       <Grade>
         <CartaoMetrica
           rotulo="Receita confirmada"
-          valor={moeda(dados.receitaConfirmada())}
+          valor={formatarMoeda(dados.receitaConfirmada())}
           apoio="Pagamentos com status Pago"
         />
         <CartaoMetrica
           rotulo="A receber"
-          valor={moeda(dados.receitaPendente())}
+          valor={formatarMoeda(dados.receitaPendente())}
           apoio="Pagamentos pendentes"
         />
       </Grade>
@@ -41,7 +40,7 @@ export default function FinanceiroScreen() {
                 <Text style={tipografia.corpoForte}>{plano.nome}</Text>
                 <Text style={tipografia.apoio}>{plano.periodicidade}</Text>
               </View>
-              <Text style={tipografia.corpoForte}>{moeda(plano.valor)}</Text>
+              <Text style={tipografia.corpoForte}>{formatarMoeda(plano.valor)}</Text>
             </View>
             <Etiqueta
               texto={`${assinantes} ${assinantes === 1 ? 'assinante ativo' : 'assinantes ativos'}`}
@@ -63,7 +62,7 @@ export default function FinanceiroScreen() {
           >
             <Text style={tipografia.corpoForte}>{aluno?.nome ?? 'Pessoa removida'}</Text>
             <Text style={tipografia.apoio}>
-              Plano {plano?.nome ?? '—'} · desde {new Date(assinatura.inicio).toLocaleDateString('pt-BR')}
+              Plano {plano?.nome ?? '—'} · desde {formatarData(assinatura.inicio)}
             </Text>
             <Etiqueta
               texto={assinatura.ativa ? 'Ativa' : 'Cancelada'}
@@ -93,9 +92,9 @@ export default function FinanceiroScreen() {
             <Cartao key={pagamento.id} estilo={estilos.item} faixa={pago ? cores.sucesso : cores.aviso}>
               <View style={estilos.linha}>
                 <View style={{ flex: 1 }}>
-                  <Text style={tipografia.corpoForte}>{moeda(pagamento.valor)}</Text>
+                  <Text style={tipografia.corpoForte}>{formatarMoeda(pagamento.valor)}</Text>
                   <Text style={tipografia.apoio}>
-                    Vencimento {new Date(pagamento.data).toLocaleDateString('pt-BR')}
+                    Vencimento {formatarData(pagamento.data)}
                   </Text>
                 </View>
                 <Etiqueta texto={pagamento.status} tom={pago ? 'sucesso' : 'aviso'} />
@@ -103,7 +102,7 @@ export default function FinanceiroScreen() {
               {!pago && (
                 <BotaoAcao
                   texto="Registrar pagamento"
-                  rotulo={`Registrar pagamento de ${moeda(pagamento.valor)}`}
+                  rotulo={`Registrar pagamento de ${formatarMoeda(pagamento.valor)}`}
                   dica="Marca o lançamento como pago"
                   onPress={() => {
                     dados.registrarPagamento(pagamento.id);
