@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import { DadosProvider } from '../context/DadosContext';
 import { FeedbackProvider } from '../context/FeedbackContext';
+import { PreferenciasProvider } from '../context/PreferenciasContext';
 import PainelScreen from '../screens/PainelScreen';
 import CursosScreen from '../screens/CursosScreen';
 import CursoDetalheScreen from '../screens/CursoDetalheScreen';
@@ -17,11 +18,13 @@ import MatriculaFormScreen from '../screens/MatriculaFormScreen';
 import CertificadoScreen from '../screens/CertificadoScreen';
 import FinanceiroScreen from '../screens/FinanceiroScreen';
 
-function renderComProvedores(ui, dadosIniciais) {
+function renderComProvedores(ui, dadosIniciais = {}) {
   return render(
-    <DadosProvider dadosIniciais={dadosIniciais}>
-      <FeedbackProvider>{ui}</FeedbackProvider>
-    </DadosProvider>
+    <PreferenciasProvider>
+      <DadosProvider dadosIniciais={dadosIniciais}>
+        <FeedbackProvider>{ui}</FeedbackProvider>
+      </DadosProvider>
+    </PreferenciasProvider>
   );
 }
 
@@ -58,6 +61,12 @@ describe('Telas e fluxos completos do sistema', () => {
 
     await fireEvent.press(getByRole('button', { name: 'Matricular aluno' }));
     expect(nav.navigate).toHaveBeenCalledWith('AbaMatriculas', { screen: 'MatriculaForm' });
+
+    await fireEvent.press(getByRole('button', { name: 'Sincronizar com servidor' }));
+    await fireEvent.press(getByRole('button', { name: 'Mudar para Tema Escuro' }));
+    await fireEvent.press(getByRole('button', { name: 'Ocultar referências nos cursos' }));
+    await fireEvent.press(getByRole('button', { name: 'Testar feedback tátil (Vibração)' }));
+    await fireEvent.press(getByRole('button', { name: 'Verificar permissão de armazenamento' }));
   });
 
   it('CursosScreen filtra por busca e categoria, limpa filtros, navega e exclui curso', async () => {
@@ -92,14 +101,35 @@ describe('Telas e fluxos completos do sistema', () => {
     alertSpy.mockRestore();
   });
 
-  it('CursoDetalheScreen renderiza curso existente e trata curso removido ou sem módulos', async () => {
+  it('CursoDetalheScreen renderiza curso, bibliografia Open Library, compartilhamento e curso removido', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        numFound: 1,
+        docs: [
+          {
+            key: '/works/OL10W',
+            title: 'Learning React Native',
+            author_name: ['Bonnie Eisenman'],
+            first_publish_year: 2017,
+            edition_count: 2,
+            isbn: ['9781491989142'],
+          },
+        ],
+      }),
+    }));
+
     const nav = criarNavegacaoMock();
-    const { getByText, getByRole, unmount } = await renderComProvedores(
+    const { getByText, findByText, getByRole, unmount } = await renderComProvedores(
       <CursoDetalheScreen navigation={nav} route={{ params: { cursoId: 'cur-1' } }} />
     );
 
     expect(getByText('React Native do zero')).toBeTruthy();
     expect(getByText('Ana Ribeiro')).toBeTruthy();
+    expect(await findByText('Learning React Native')).toBeTruthy();
+
+    await fireEvent.press(getByRole('button', { name: 'Compartilhar curso' }));
     await fireEvent.press(getByRole('button', { name: 'Editar curso' }));
     expect(nav.navigate).toHaveBeenCalledWith('CursoForm', { cursoId: 'cur-1' });
     await unmount();
@@ -322,7 +352,9 @@ describe('Telas e fluxos completos do sistema', () => {
     );
     expect(getTextCert('Certificado ainda não emitido')).toBeTruthy();
     await fireEvent.press(getRoleCert('button', { name: 'Emitir certificado' }));
-    expect(getTextCert('Certificado já emitido')).toBeTruthy();
+    expect(getTextCert('Certificado emitido e disponível')).toBeTruthy();
+    await fireEvent.press(getRoleCert('button', { name: 'Compartilhar certificado' }));
+    await fireEvent.press(getRoleCert('button', { name: 'Salvar no dispositivo' }));
     await unmountCert();
 
     // CertificadoScreen com matrícula inexistente

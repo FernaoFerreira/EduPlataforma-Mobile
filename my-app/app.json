@@ -9,13 +9,21 @@
       "resizeMode": "contain",
       "backgroundColor": "#EDF0F7"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "package": "com.fernaoferreira.eduplataforma",
       "adaptiveIcon": {
         "backgroundColor": "#2F4BA8"
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b5f0d789-f271-4090-9613-bb0a5a7d59fd"
       }
     }
   }

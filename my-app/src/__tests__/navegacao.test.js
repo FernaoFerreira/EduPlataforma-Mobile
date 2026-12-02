@@ -3,10 +3,10 @@ import { render, fireEvent } from '@testing-library/react-native';
 import App from '../../App';
 
 describe('App e Navegação integrada (Abas + Pilhas)', () => {
-  it('monta os provedores, renderiza a aba inicial Painel e navega entre abas e pilhas', async () => {
-    const { getByText, getByLabelText, getByRole } = await render(<App />);
+  it('monta os provedores, carrega dados iniciais e navega entre abas e pilhas', async () => {
+    const { findByText, getByText, getByLabelText, getByRole } = await render(<App />);
 
-    expect(getByText('Visão geral da plataforma')).toBeTruthy();
+    expect(await findByText('Visão geral da plataforma')).toBeTruthy();
 
     // Aba Cursos -> Novo curso -> Cancelar -> Editar curso -> Cancelar -> Categorias -> Nova/Editar
     await fireEvent.press(getByLabelText('Cursos, aba'));

@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { render, act } from '@testing-library/react-native';
 import { DadosProvider, useDados } from '../context/DadosContext';
 
-async function capturarContexto(dadosIniciais) {
+async function capturarContexto(dadosIniciais = {}) {
   let referencia = null;
   function Consumidor() {
     referencia = useDados();
