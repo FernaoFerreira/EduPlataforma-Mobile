@@ -1,32 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Alert } from 'react-native';
+import { View, Text, Alert, Platform } from 'react-native';
 import Tela, { Grade } from '../components/Tela';
 import { Trilha, CartaoMetrica } from '../components/Trilha';
 import { Cartao, Etiqueta, TituloSecao } from '../components/Cartao';
 import Botao from '../components/Botao';
-import CampoSelecao from '../components/CampoSelecao';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
-import { usePreferencias } from '../context/PreferenciasContext';
+import haptics from '../services/haptics';
 import {
   vibrarDispositivo,
   listarCertificadosExportados,
   solicitarPermissao,
 } from '../services/dispositivo';
 import { formatarMoeda } from '../utils/formatadores';
-import { cores, espaco, tipografia } from '../theme';
+import { espaco } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 export default function PainelScreen({ navigation }) {
+  const estilos = useEstilos(criarEstilos);
+  const { cores, tipografia } = useTema();
   const dados = useDados();
   const { mostrar } = useFeedback();
-  const {
-    tema,
-    alternarTema,
-    exibirBibliografia,
-    alternarBibliografia,
-    alunoAtivoId,
-    definirAlunoAtivo,
-  } = usePreferencias();
 
   const [documentosSalvos, setDocumentosSalvos] = useState([]);
 
@@ -48,12 +42,6 @@ export default function PainelScreen({ navigation }) {
   ).length;
   const cursosPublicados = dados.cursos.filter((c) => c.publicado).length;
 
-  const alunoAtivo = dados.usuarios.find((u) => u.id === alunoAtivoId);
-  const opcoesAlunos = [
-    { valor: '', texto: 'Nenhum aluno ativo' },
-    ...dados.alunos().map((a) => ({ valor: a.id, texto: `${a.nome} (${a.email})` })),
-  ];
-
   const irPara = (aba, tela) =>
     navigation.navigate(aba, tela ? { screen: tela } : undefined);
 
@@ -61,7 +49,6 @@ export default function PainelScreen({ navigation }) {
     mostrar('Sincronizando com o servidor...', 'info');
     const resultado = await dados.sincronizarComBackend();
     if (resultado.sucesso) {
-      vibrarDispositivo(100);
       mostrar('Dados sincronizados com o servidor.', 'sucesso');
     } else {
       mostrar('Falha ao sincronizar. Usando dados locais.', 'erro');
@@ -69,15 +56,25 @@ export default function PainelScreen({ navigation }) {
   };
 
   const testarVibracao = () => {
-    vibrarDispositivo(200);
-    mostrar('Feedback háptico (vibração) emitido com sucesso!', 'sucesso');
+    // Demonstração da Vibration API (Etapa 7); respeita a preferência global.
+    if (vibrarDispositivo(200)) {
+      mostrar('Feedback háptico (vibração) emitido com sucesso!', 'sucesso', { haptico: null });
+    } else {
+      mostrar('Feedback tátil desativado nas Configurações ou indisponível neste aparelho.', 'info');
+    }
   };
 
-  const testarPermissaoArmazenamento = async () => {
+  const testarPermissaoNotificacoes = async () => {
+    // POST_NOTIFICATIONS só existe a partir do Android 13 (API 33); antes disso
+    // as notificações são liberadas por padrão e não há diálogo a exibir.
+    if (Platform.OS === 'android' && Platform.Version < 33) {
+      mostrar('Neste Android as notificações são permitidas por padrão, sem pedido de permissão.', 'info');
+      return;
+    }
     mostrar('Verificando permissões nativas...', 'info');
-    const resultado = await solicitarPermissao('armazenamento', {
+    const resultado = await solicitarPermissao('notificacoes', {
       titulo: 'Permissão de Teste',
-      mensagem: 'Esta verificação confirma se o app pode exportar arquivos para a memória do dispositivo.',
+      mensagem: 'Esta verificação confirma se o app pode exibir notificações neste aparelho.',
     });
     if (resultado.concedida) {
       mostrar(resultado.mensagem, 'sucesso');
@@ -97,7 +94,7 @@ export default function PainelScreen({ navigation }) {
 
       <Trilha
         etapas={[
-          { nome: 'Categorias', total: dados.categorias.length, onPress: () => navigation.navigate('Categorias') },
+          { nome: 'Categorias', total: dados.categorias.length, onPress: () => navigation.navigate('AbaCursos', { screen: 'Categorias', initial: false }) },
           { nome: 'Cursos', total: dados.cursos.length, onPress: () => irPara('AbaCursos', 'Cursos') },
           { nome: 'Módulos', total: dados.modulos.length, onPress: () => irPara('AbaCursos', 'Cursos') },
           { nome: 'Matrículas', total: dados.matriculas.length, onPress: () => irPara('AbaMatriculas', 'Matriculas') },
@@ -189,7 +186,7 @@ export default function PainelScreen({ navigation }) {
             <Text style={tipografia.apoio}>
               {dados.online
                 ? 'As operações são salvas no servidor e no dispositivo.'
-                : 'Sem conexão com o servidor. Os dados são salvos localmente e serão sincronizados quando a conexão for restabelecida.'}
+                : 'Sem conexão com o servidor. As alterações ficam salvas apenas neste aparelho e podem ser substituídas pelos dados do servidor na próxima sincronização.'}
             </Text>
           </View>
           <Etiqueta
@@ -222,6 +219,7 @@ export default function PainelScreen({ navigation }) {
           titulo="Restaurar dados de exemplo"
           variante="secundaria"
           onPress={() => {
+            haptics.warning();
             Alert.alert(
               'Restaurar dados de exemplo',
               'Deseja redefinir os dados para os registros de demonstração originais? As alterações feitas serão substituídas.',
@@ -232,91 +230,13 @@ export default function PainelScreen({ navigation }) {
                   style: 'destructive',
                   onPress: async () => {
                     await dados.restaurarPadroes();
-                    mostrar('Dados de exemplo restaurados.', 'info');
+                    mostrar('Dados de exemplo restaurados.', 'info', { haptico: 'medium' });
                   },
                 },
               ]
             );
           }}
           dica="Redefine o armazenamento para os dados iniciais"
-        />
-      </Cartao>
-
-      <TituloSecao
-        texto="Preferências globais (Estado compartilhado)"
-        apoio="Configurações salvas no dispositivo que afetam todas as telas do app."
-      />
-
-      <Cartao faixa={cores.primaria}>
-        <View style={estilos.persistenciaTopo}>
-          <View style={{ flex: 1, paddingRight: espaco.sm }}>
-            <Text style={tipografia.corpoForte}>Tema visual da plataforma</Text>
-            <Text style={tipografia.apoio}>
-              Alterna entre Modo Claro e Modo Escuro em todos os componentes e telas.
-            </Text>
-          </View>
-          <Etiqueta
-            texto={tema === 'escuro' ? 'Modo Escuro' : 'Modo Claro'}
-            tom={tema === 'escuro' ? 'aviso' : 'info'}
-          />
-        </View>
-        <Botao
-          titulo={tema === 'escuro' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
-          variante="secundaria"
-          onPress={() => {
-            alternarTema();
-            mostrar(`Tema alterado para ${tema === 'escuro' ? 'Claro' : 'Escuro'}.`, 'info');
-          }}
-          dica="Alterna as cores de toda a aplicação"
-        />
-      </Cartao>
-
-      <Cartao faixa={cores.primaria} estilo={{ marginTop: espaco.md }}>
-        <View style={estilos.persistenciaTopo}>
-          <View style={{ flex: 1, paddingRight: espaco.sm }}>
-            <Text style={tipografia.corpoForte}>Consulta de bibliografia externa</Text>
-            <Text style={tipografia.apoio}>
-              Controla se a seção de busca na Open Library é exibida na tela de detalhes dos cursos.
-            </Text>
-          </View>
-          <Etiqueta
-            texto={exibirBibliografia ? 'Ativada' : 'Oculta'}
-            tom={exibirBibliografia ? 'sucesso' : 'neutro'}
-          />
-        </View>
-        <Botao
-          titulo={exibirBibliografia ? 'Ocultar referências nos cursos' : 'Exibir referências nos cursos'}
-          variante="secundaria"
-          onPress={() => {
-            alternarBibliografia();
-            mostrar(`Referências externas ${exibirBibliografia ? 'ocultas' : 'ativadas'}.`, 'info');
-          }}
-          dica="Ligue ou desligue a consulta à Open Library"
-        />
-      </Cartao>
-
-      <Cartao faixa={cores.acento} estilo={{ marginTop: espaco.md }}>
-        <View style={estilos.persistenciaTopo}>
-          <View style={{ flex: 1, paddingRight: espaco.sm }}>
-            <Text style={tipografia.corpoForte}>Aluno ativo na sessão</Text>
-            <Text style={tipografia.apoio}>
-              Identifica qual aluno está navegando para destacar suas matrículas e certificados.
-            </Text>
-          </View>
-          <Etiqueta
-            texto={alunoAtivo ? alunoAtivo.nome : 'Nenhum'}
-            tom={alunoAtivo ? 'sucesso' : 'neutro'}
-          />
-        </View>
-        <CampoSelecao
-          rotulo="Selecionar aluno da sessão"
-          opcoes={opcoesAlunos}
-          valorSelecionado={alunoAtivoId || ''}
-          onSelecionar={(novoId) => {
-            definirAlunoAtivo(novoId);
-            const selecionado = dados.usuarios.find((u) => u.id === novoId);
-            mostrar(selecionado ? `Aluno ativo: ${selecionado.nome}` : 'Nenhum aluno ativo.', 'info');
-          }}
         />
       </Cartao>
 
@@ -337,7 +257,7 @@ export default function PainelScreen({ navigation }) {
         </View>
 
         <Text style={[tipografia.apoio, { marginBottom: espaco.md }]}>
-          Certificados exportados no aparelho: {documentosSalvos.length} arquivo(s) registrado(s).
+          Cópias de certificados registradas no app: {documentosSalvos.length}.
         </Text>
 
         <View style={{ gap: espaco.sm }}>
@@ -348,10 +268,10 @@ export default function PainelScreen({ navigation }) {
             dica="Aciona o motor de vibração nativo do aparelho"
           />
           <Botao
-            titulo="Verificar permissão de armazenamento"
+            titulo="Verificar permissão de notificações"
             variante="secundaria"
-            onPress={testarPermissaoArmazenamento}
-            dica="Solicita e testa a autorização de gravação de arquivos"
+            onPress={testarPermissaoNotificacoes}
+            dica="Solicita a autorização do sistema para exibir notificações"
           />
         </View>
       </Cartao>
@@ -359,7 +279,7 @@ export default function PainelScreen({ navigation }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ tipografia }) => ({
   saudacao: { ...tipografia.titulo, marginBottom: espaco.xs },
   subtitulo: { ...tipografia.apoio, marginBottom: espaco.lg },
   alertaTopo: { marginBottom: espaco.sm },

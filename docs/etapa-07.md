@@ -119,6 +119,7 @@ node test/runner.mjs
 1. Abra o aplicativo com `npx expo start` ou `npm start`.
 2. Acesse a aba **Painel**.
 3. Na seção *"Preferências globais (Estado compartilhado)"*:
+   - *(Atualização posterior: as preferências saíram do Painel e agora ficam na tela **Configurações**, aberta pela engrenagem ⚙ no cabeçalho — ver [`tema-e-configuracoes.md`](tema-e-configuracoes.md).)*
    - Toque no botão **Mudar para Tema Escuro**: observe que a barra de status se adapta para tom claro, o fundo da tela muda para `#0F172A` e as superfícies mudam para `#1E293B`.
    - Navegue por outras abas (Cursos, Pessoas, Matrículas, Financeiro) e confirme que o tema escuro persiste de forma homogênea em todas as telas.
    - Encerre o aplicativo e reabra: verifique que o tema configurado continua ativo (persistência no AsyncStorage).

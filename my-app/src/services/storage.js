@@ -256,6 +256,7 @@ export const PREFERENCIAS_PADRAO = {
   exibirBibliografia: true,
   alunoAtivoId: null,
   notificacoesHabilitadas: true,
+  hapticsHabilitado: true,
 };
 
 /**

@@ -12,6 +12,7 @@
 
 import { salvarDocumentoLocal, listarDocumentosLocais } from './storage.js';
 import { formatarData, formatarMoeda } from '../utils/formatadores.js';
+import { hapticsHabilitado } from './haptics.js';
 
 function obterReactNative() {
   try {
@@ -38,6 +39,9 @@ export function resetDispositivoBackend() {
  * @param {number} duracaoMs - Duração da vibração em milissegundos (padrão: 100ms)
  */
 export function vibrarDispositivo(duracaoMs = 100) {
+  // Respeita a preferência global "Feedback tátil" (Configurações).
+  if (!hapticsHabilitado()) return false;
+
   if (backendCustomizado?.vibrar) {
     return backendCustomizado.vibrar(duracaoMs);
   }
@@ -335,26 +339,12 @@ export async function compartilharCurso({ curso, professor, categoria }) {
  * @param {object} params.aluno
  * @param {object} params.curso
  * @param {object} params.professor
- * @returns {Promise<{ sucesso: boolean, documento?: object, mensagem: string, permissaoNegada?: boolean }>}
+ * O registro fica no AsyncStorage do app, que não exige permissão de sistema.
+ *
+ * @returns {Promise<{ sucesso: boolean, documento?: object, mensagem: string }>}
  */
 export async function exportarCertificadoLocal({ matricula, aluno, curso, professor }) {
-  // 1. Gerenciamento de Permissão de Armazenamento
-  const permissao = await solicitarPermissao('armazenamento', {
-    titulo: 'Permissão de Armazenamento',
-    mensagem: 'A EduPlataforma precisa de acesso ao armazenamento do dispositivo para salvar seu certificado digital.',
-  });
-
-  if (!permissao.concedida) {
-    return {
-      sucesso: false,
-      permissaoNegada: true,
-      mensagem: permissao.status === 'never_ask_again'
-        ? 'Permissão bloqueada nas configurações do sistema. Habilite o armazenamento para salvar o arquivo.'
-        : 'Permissão de armazenamento recusada. Não foi possível gravar o certificado no dispositivo.',
-    };
-  }
-
-  // 2. Geração do registro digital do certificado com hash de autenticidade
+  // 1. Geração do registro digital do certificado com hash de autenticidade
   const dataExportacao = new Date().toISOString();
   const identificadorArquivo = `CERT-${matricula.id}-${Date.now()}`;
   const documento = {
@@ -371,16 +361,16 @@ export async function exportarCertificadoLocal({ matricula, aluno, curso, profes
     tamanhoBytes: 1024 + (curso?.titulo?.length || 0) * 4,
   };
 
-  // 3. Salva no armazenamento persistente de documentos do dispositivo
+  // 2. Salva o registro no armazenamento interno do app (AsyncStorage)
   await salvarDocumentoLocal(documento);
 
-  // 4. Feedback tátil nativo (vibração de confirmação de 150ms)
+  // 3. Feedback tátil nativo (vibração de confirmação de 150ms)
   vibrarDispositivo(150);
 
   return {
     sucesso: true,
     documento,
-    mensagem: `Certificado ${documento.id} exportado e salvo com sucesso no dispositivo!`,
+    mensagem: `Cópia do certificado ${documento.id} registrada no app com sucesso!`,
   };
 }
 

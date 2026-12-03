@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { cores, espaco, raio, tipografia, sombra, alvo } from '../theme';
-import { usePreferencias } from '../context/PreferenciasContext';
+import { View, Text, Pressable } from 'react-native';
+import { espaco, raio, alvo } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 /**
  * Superfície de conteúdo. Quando recebe onPress, vira um alvo de toque com
@@ -13,12 +13,11 @@ import { usePreferencias } from '../context/PreferenciasContext';
  * também é dito em texto pela Etiqueta.
  */
 export function Cartao({ children, onPress, faixa, rotuloAcessivel, dica, estilo }) {
-  const { coresTema } = usePreferencias();
+  const estilos = useEstilos(criarEstilos);
   const conteudo = (
     <View
       style={[
         estilos.cartao,
-        coresTema && { backgroundColor: coresTema.papel, borderColor: coresTema.borda },
         !!faixa && { borderLeftWidth: 5, borderLeftColor: faixa },
         estilo,
       ]}
@@ -47,11 +46,13 @@ export function Cartao({ children, onPress, faixa, rotuloAcessivel, dica, estilo
  * disponível a quem não distingue as cores (WCAG 1.4.1 — uso de cor).
  */
 export function Etiqueta({ texto, tom = 'neutro' }) {
+  const estilos = useEstilos(criarEstilos);
+  const { cores } = useTema();
   const paletaTons = {
     sucesso: { fundo: cores.sucessoClaro, texto: cores.sucesso },
     aviso: { fundo: cores.avisoClaro, texto: cores.aviso },
     erro: { fundo: cores.erroClaro, texto: cores.erro },
-    info: { fundo: cores.primariaClara, texto: cores.primariaEscura },
+    info: { fundo: cores.primariaClara, texto: cores.realceTexto },
     neutro: { fundo: cores.fundo, texto: cores.textoSecundario },
   };
   const tons = paletaTons[tom] || paletaTons.neutro;
@@ -64,10 +65,24 @@ export function Etiqueta({ texto, tom = 'neutro' }) {
 }
 
 export function TituloSecao({ texto, apoio }) {
+  const estilos = useEstilos(criarEstilos);
   return (
     <View style={estilos.secao}>
-      <Text style={tipografia.secao} accessibilityRole="header">{texto}</Text>
+      <Text style={estilos.secaoTitulo} accessibilityRole="header">{texto}</Text>
       {!!apoio && <Text style={estilos.secaoApoio}>{apoio}</Text>}
+    </View>
+  );
+}
+
+/**
+ * Linha "rótulo — valor" para fichas de informação dentro de um Cartao.
+ */
+export function LinhaInfo({ rotulo, valor, ultimo = false }) {
+  const estilos = useEstilos(criarEstilos);
+  return (
+    <View style={[estilos.info, !ultimo && estilos.infoComBorda]}>
+      <Text style={estilos.infoRotulo}>{rotulo}</Text>
+      <Text style={estilos.infoValor}>{valor}</Text>
     </View>
   );
 }
@@ -77,24 +92,17 @@ export function TituloSecao({ texto, apoio }) {
  * possível — uma tela vazia é um convite para agir, não um beco sem saída.
  */
 export function EstadoVazio({ titulo, descricao, children }) {
-  const { coresTema } = usePreferencias();
+  const estilos = useEstilos(criarEstilos);
   return (
-    <View
-      style={[
-        estilos.vazio,
-        coresTema && { backgroundColor: coresTema.papel, borderColor: coresTema.borda },
-      ]}
-    >
-      <Text style={[estilos.vazioTitulo, coresTema && { color: coresTema.tinta }]}>{titulo}</Text>
-      <Text style={[estilos.vazioDescricao, coresTema && { color: coresTema.textoSecundario }]}>
-        {descricao}
-      </Text>
+    <View style={estilos.vazio}>
+      <Text style={estilos.vazioTitulo}>{titulo}</Text>
+      <Text style={estilos.vazioDescricao}>{descricao}</Text>
       {children}
     </View>
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia, sombra }) => ({
   cartao: {
     backgroundColor: cores.papel,
     borderRadius: raio.lg,
@@ -113,7 +121,12 @@ const estilos = StyleSheet.create({
   },
   etiquetaTexto: { ...tipografia.micro },
   secao: { marginBottom: espaco.md, marginTop: espaco.lg },
+  secaoTitulo: { ...tipografia.secao },
   secaoApoio: { ...tipografia.apoio, marginTop: 2 },
+  info: { flexDirection: 'row', justifyContent: 'space-between', gap: espaco.md, paddingVertical: espaco.md },
+  infoComBorda: { borderBottomWidth: 1, borderBottomColor: cores.borda },
+  infoRotulo: { ...tipografia.apoio, flexShrink: 1 },
+  infoValor: { ...tipografia.corpoForte, textAlign: 'right', flexShrink: 1 },
   vazio: {
     padding: espaco.xl,
     alignItems: 'center',

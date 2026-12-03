@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Linking } from 'react-native';
+import { View, Text, ActivityIndicator, Linking } from 'react-native';
 import Tela from '../components/Tela';
-import { Cartao, Etiqueta, TituloSecao, EstadoVazio } from '../components/Cartao';
+import { Cartao, Etiqueta, TituloSecao, EstadoVazio, LinhaInfo } from '../components/Cartao';
 import Botao from '../components/Botao';
 import CampoTexto from '../components/CampoTexto';
 import { useDados } from '../context/DadosContext';
@@ -10,7 +10,8 @@ import { usePreferencias } from '../context/PreferenciasContext';
 import { buscarLivrosPorTermo } from '../services/livrosApi';
 import { compartilharCurso } from '../services/dispositivo';
 import { formatarMoeda } from '../utils/formatadores';
-import { cores, espaco, tipografia, raio } from '../theme';
+import { espaco, raio } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 function abrirLinkSeguro(url) {
   if (typeof url === 'string' && url.startsWith('https://')) {
@@ -25,6 +26,8 @@ function sugerirTermoCurso(titulo = '') {
 }
 
 export default function CursoDetalheScreen({ navigation, route }) {
+  const estilos = useEstilos(criarEstilos);
+  const { cores, tipografia } = useTema();
   const { cursoId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
@@ -146,10 +149,10 @@ export default function CursoDetalheScreen({ navigation, route }) {
       {!!curso.descricao && <Text style={estilos.descricao}>{curso.descricao}</Text>}
 
       <Cartao>
-        <Info rotulo="Professor responsável" valor={professor?.nome ?? 'Não definido'} />
-        <Info rotulo="Carga horária" valor={`${curso.cargaHoraria} horas`} />
-        <Info rotulo="Preço" valor={curso.preco > 0 ? formatarMoeda(curso.preco) : 'Gratuito'} />
-        <Info rotulo="Conteúdo" valor={`${modulos.length} módulos, ${totalAulas} aulas`} ultimo />
+        <LinhaInfo rotulo="Professor responsável" valor={professor?.nome ?? 'Não definido'} />
+        <LinhaInfo rotulo="Carga horária" valor={`${curso.cargaHoraria} horas`} />
+        <LinhaInfo rotulo="Preço" valor={curso.preco > 0 ? formatarMoeda(curso.preco) : 'Gratuito'} />
+        <LinhaInfo rotulo="Conteúdo" valor={`${modulos.length} módulos, ${totalAulas} aulas`} ultimo />
       </Cartao>
 
       <TituloSecao texto="Conteúdo do curso" />
@@ -360,22 +363,9 @@ export default function CursoDetalheScreen({ navigation, route }) {
   );
 }
 
-function Info({ rotulo, valor, ultimo = false }) {
-  return (
-    <View style={[estilos.info, !ultimo && estilos.infoComBorda]}>
-      <Text style={estilos.infoRotulo}>{rotulo}</Text>
-      <Text style={estilos.infoValor}>{valor}</Text>
-    </View>
-  );
-}
-
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   etiquetas: { flexDirection: 'row', flexWrap: 'wrap', gap: espaco.sm, marginTop: espaco.sm, marginBottom: espaco.md },
   descricao: { ...tipografia.corpo, marginBottom: espaco.lg },
-  info: { flexDirection: 'row', justifyContent: 'space-between', gap: espaco.md, paddingVertical: espaco.md },
-  infoComBorda: { borderBottomWidth: 1, borderBottomColor: cores.borda },
-  infoRotulo: { ...tipografia.apoio, flexShrink: 1 },
-  infoValor: { ...tipografia.corpoForte, textAlign: 'right', flexShrink: 1 },
   modulo: { marginBottom: espaco.sm, gap: espaco.xs },
   acoes: { gap: espaco.sm, marginTop: espaco.xl, marginBottom: espaco.xl },
   buscaContainer: { marginBottom: espaco.md },

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import Tela from '../components/Tela';
 import LinhaLista from '../components/LinhaLista';
 import { Etiqueta, EstadoVazio } from '../components/Cartao';
@@ -9,11 +9,13 @@ import BotaoFlutuante from '../components/BotaoFlutuante';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { PERFIS_USUARIO } from '../utils/validadores';
-import { espaco, tipografia } from '../theme';
+import { espaco } from '../theme';
+import { useEstilos } from '../theme/useTema';
 
 const TONS = { Administrador: 'info', Professor: 'aviso', Aluno: 'neutro' };
 
 export default function UsuariosScreen({ navigation }) {
+  const estilos = useEstilos(criarEstilos);
   const dados = useDados();
   const { mostrar } = useFeedback();
   const [filtro, setFiltro] = useState('Todos');
@@ -28,7 +30,7 @@ export default function UsuariosScreen({ navigation }) {
       mostrar(resultado.motivo, 'erro');
       return;
     }
-    mostrar('Pessoa excluída.', 'info');
+    mostrar('Pessoa excluída.', 'info', { haptico: 'medium' });
   };
 
   return (
@@ -75,6 +77,6 @@ export default function UsuariosScreen({ navigation }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ tipografia }) => ({
   contagem: { ...tipografia.apoio, marginBottom: espaco.md },
 });

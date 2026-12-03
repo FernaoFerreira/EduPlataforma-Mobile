@@ -1,16 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import Tela from '../components/Tela';
 import CampoTexto from '../components/CampoTexto';
 import CampoSelecao from '../components/CampoSelecao';
 import Botao from '../components/Botao';
+import Interruptor from '../components/Interruptor';
 import { TituloSecao } from '../components/Cartao';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { validarCurso } from '../utils/validadores';
-import { cores, espaco, raio, tipografia, alvo } from '../theme';
+import { espaco } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 export default function CursoFormScreen({ navigation, route }) {
+  const estilos = useEstilos(criarEstilos);
+  const { cores } = useTema();
   const { cursoId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
@@ -124,28 +128,18 @@ export default function CursoFormScreen({ navigation, route }) {
       />
 
       <TituloSecao texto="Publicação" />
-      <Pressable
-        onPress={() => campo('publicado')(!form.publicado)}
-        accessibilityRole="switch"
-        accessibilityLabel="Curso publicado"
-        accessibilityHint="Cursos em rascunho não aparecem para os alunos"
-        accessibilityState={{ checked: form.publicado }}
-        style={({ pressed }) => [estilos.interruptor, pressed && estilos.interruptorPressionado]}
-      >
-        <View style={[estilos.marcador, form.publicado && estilos.marcadorAtivo]}>
-          <Text style={estilos.marcadorTexto}>{form.publicado ? '✓' : ''}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={tipografia.corpoForte}>
-            {form.publicado ? 'Publicado' : 'Rascunho'}
-          </Text>
-          <Text style={tipografia.apoio}>
-            {form.publicado
-              ? 'Visível no catálogo e aberto a matrículas.'
-              : 'Só aparece para a administração.'}
-          </Text>
-        </View>
-      </Pressable>
+      <Interruptor
+        ligado={form.publicado}
+        onAlternar={campo('publicado')}
+        rotulo="Curso publicado"
+        dica="Cursos em rascunho não aparecem para os alunos"
+        titulo={form.publicado ? 'Publicado' : 'Rascunho'}
+        descricao={
+          form.publicado
+            ? 'Visível no catálogo e aberto a matrículas.'
+            : 'Só aparece para a administração.'
+        }
+      />
 
       <View style={estilos.acoes}>
         <Botao
@@ -166,26 +160,7 @@ export default function CursoFormScreen({ navigation, route }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ tipografia }) => ({
   instrucao: { ...tipografia.apoio, marginBottom: espaco.lg },
-  interruptor: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: espaco.md,
-    minHeight: alvo.confortavel,
-    padding: espaco.lg,
-    backgroundColor: cores.papel,
-    borderRadius: raio.md,
-    borderWidth: 1.5,
-    borderColor: cores.borda,
-  },
-  interruptorPressionado: { backgroundColor: cores.primariaClara },
-  marcador: {
-    width: 28, height: 28, borderRadius: raio.sm,
-    borderWidth: 2, borderColor: cores.bordaForte,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  marcadorAtivo: { backgroundColor: cores.primaria, borderColor: cores.primaria },
-  marcadorTexto: { color: cores.papel, fontWeight: '700' },
   acoes: { gap: espaco.sm, marginTop: espaco.xl, marginBottom: espaco.xl },
 });

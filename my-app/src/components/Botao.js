@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, Text, StyleSheet, ActivityIndicator, View } from 'react-native';
-import { cores, espaco, raio, tipografia, alvo } from '../theme';
+import { Pressable, Text, ActivityIndicator, View } from 'react-native';
+import { espaco, raio, alvo } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 /**
  * Botão da aplicação.
@@ -22,6 +23,9 @@ export default function Botao({
   dica,                    // accessibilityHint: o que acontece ao acionar
   estilo,
 }) {
+  const { cores } = useTema();
+  const base = useEstilos(criarEstilos);
+  const variantes = criarVariantes(cores);
   const inativo = desabilitado || carregando;
   const v = variantes[variante] || variantes.primaria;
 
@@ -57,34 +61,36 @@ export default function Botao({
   );
 }
 
-const variantes = {
-  primaria: {
-    fundo: cores.primaria,
-    fundoPressionado: cores.primariaEscura,
-    borda: cores.primaria,
-    texto: cores.papel,
-  },
-  secundaria: {
-    fundo: cores.papel,
-    fundoPressionado: cores.primariaClara,
-    borda: cores.primaria,
-    texto: cores.primaria,
-  },
-  perigo: {
-    fundo: cores.erroClaro,
-    fundoPressionado: '#F3D3D1',
-    borda: cores.erro,
-    texto: cores.erro,
-  },
-  texto: {
-    fundo: 'transparent',
-    fundoPressionado: cores.primariaClara,
-    borda: 'transparent',
-    texto: cores.primaria,
-  },
-};
+function criarVariantes(cores) {
+  return {
+    primaria: {
+      fundo: cores.primaria,
+      fundoPressionado: cores.primariaEscura,
+      borda: cores.primaria,
+      texto: cores.sobrePrimaria,
+    },
+    secundaria: {
+      fundo: cores.papel,
+      fundoPressionado: cores.primariaClara,
+      borda: cores.primaria,
+      texto: cores.primaria,
+    },
+    perigo: {
+      fundo: cores.erroClaro,
+      fundoPressionado: cores.erroPressionado,
+      borda: cores.erro,
+      texto: cores.erro,
+    },
+    texto: {
+      fundo: 'transparent',
+      fundoPressionado: cores.primariaClara,
+      borda: 'transparent',
+      texto: cores.primaria,
+    },
+  };
+}
 
-const base = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   botao: {
     minHeight: alvo.minimo,
     paddingHorizontal: espaco.lg,

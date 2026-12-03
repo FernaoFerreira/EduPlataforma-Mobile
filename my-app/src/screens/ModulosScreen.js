@@ -1,5 +1,5 @@
 import React, { useState, useLayoutEffect } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
+import { View, Text, Pressable, Alert } from 'react-native';
 import Tela from '../components/Tela';
 import { Cartao, EstadoVazio, TituloSecao } from '../components/Cartao';
 import CampoTexto from '../components/CampoTexto';
@@ -7,9 +7,11 @@ import Botao from '../components/Botao';
 import { BotaoAcao } from '../components/LinhaLista';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
+import haptics from '../services/haptics';
 import { validarModulo, validarAula } from '../utils/validadores';
 import { proximaOrdem } from '../utils/regrasNegocio';
-import { cores, espaco, tipografia, alvo } from '../theme';
+import { espaco, alvo } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 /**
  * Hierarquia curso → módulo → aula em uma única tela, com módulos
@@ -20,6 +22,8 @@ import { cores, espaco, tipografia, alvo } from '../theme';
  * tela esconderia justamente a estrutura que o usuário veio conferir.
  */
 export default function ModulosScreen({ navigation, route }) {
+  const estilos = useEstilos(criarEstilos);
+  const { tipografia } = useTema();
   const { cursoId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
@@ -79,6 +83,7 @@ export default function ModulosScreen({ navigation, route }) {
   };
 
   const excluirModulo = (modulo) => {
+    haptics.warning();
     Alert.alert(
       'Excluir módulo',
       `Excluir "${modulo.titulo}"? As aulas dentro dele também serão removidas.`,
@@ -89,7 +94,7 @@ export default function ModulosScreen({ navigation, route }) {
           style: 'destructive',
           onPress: () => {
             dados.removerModulo(modulo.id);
-            mostrar('Módulo excluído.', 'info');
+            mostrar('Módulo excluído.', 'info', { haptico: 'medium' });
           },
         },
       ]
@@ -130,7 +135,10 @@ export default function ModulosScreen({ navigation, route }) {
           return (
             <Cartao key={modulo.id} estilo={estilos.modulo}>
               <Pressable
-                onPress={() => setExpandidos((a) => ({ ...a, [modulo.id]: !aberto }))}
+                onPress={() => {
+                  haptics.light();
+                  setExpandidos((a) => ({ ...a, [modulo.id]: !aberto }));
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={`Módulo ${modulo.ordem}: ${modulo.titulo}, ${aulas.length} aulas`}
                 accessibilityHint={aberto ? 'Toque duas vezes para recolher as aulas' : 'Toque duas vezes para ver as aulas'}
@@ -168,7 +176,7 @@ export default function ModulosScreen({ navigation, route }) {
                           dica="Remove a aula do módulo"
                           onPress={() => {
                             dados.crudAulas.remover(aula.id);
-                            mostrar('Aula excluída.', 'info');
+                            mostrar('Aula excluída.', 'info', { haptico: 'medium' });
                           }}
                         />
                       </View>
@@ -205,7 +213,7 @@ export default function ModulosScreen({ navigation, route }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   modulo: { marginBottom: espaco.md, padding: 0, overflow: 'hidden' },
   cabecalho: {
     flexDirection: 'row',

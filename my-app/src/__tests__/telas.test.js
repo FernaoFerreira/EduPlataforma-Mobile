@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import { DadosProvider } from '../context/DadosContext';
 import { FeedbackProvider } from '../context/FeedbackContext';
@@ -17,6 +17,7 @@ import MatriculasScreen from '../screens/MatriculasScreen';
 import MatriculaFormScreen from '../screens/MatriculaFormScreen';
 import CertificadoScreen from '../screens/CertificadoScreen';
 import FinanceiroScreen from '../screens/FinanceiroScreen';
+import { setDispositivoBackend, resetDispositivoBackend } from '../services/dispositivo';
 
 function renderComProvedores(ui, dadosIniciais = {}) {
   return render(
@@ -39,7 +40,7 @@ function criarNavegacaoMock() {
 describe('Telas e fluxos completos do sistema', () => {
   it('PainelScreen exibe métricas reais, alerta de certificados pendentes e navega pelos atalhos', async () => {
     const nav = criarNavegacaoMock();
-    const { getByText, getByRole, getByLabelText } = await renderComProvedores(
+    const { getByText, getByRole, getByLabelText, queryByText, queryByRole } = await renderComProvedores(
       <PainelScreen navigation={nav} />
     );
 
@@ -48,7 +49,7 @@ describe('Telas e fluxos completos do sistema', () => {
     expect(getByText(/aluno concluiu um curso e ainda não recebeu o certificado/)).toBeTruthy();
 
     await fireEvent.press(getByLabelText('Categorias: 3 registros'));
-    expect(nav.navigate).toHaveBeenCalledWith('Categorias');
+    expect(nav.navigate).toHaveBeenCalledWith('AbaCursos', { screen: 'Categorias', initial: false });
 
     await fireEvent.press(getByLabelText('Pessoas: 6'));
     expect(nav.navigate).toHaveBeenCalledWith('AbaPessoas', { screen: 'Usuarios' });
@@ -63,10 +64,37 @@ describe('Telas e fluxos completos do sistema', () => {
     expect(nav.navigate).toHaveBeenCalledWith('AbaMatriculas', { screen: 'MatriculaForm' });
 
     await fireEvent.press(getByRole('button', { name: 'Sincronizar com servidor' }));
-    await fireEvent.press(getByRole('button', { name: 'Mudar para Tema Escuro' }));
-    await fireEvent.press(getByRole('button', { name: 'Ocultar referências nos cursos' }));
+
+    // As preferências ficam na tela de Configurações, não mais no painel.
+    expect(queryByText(/Preferências globais/)).toBeNull();
+    expect(queryByRole('button', { name: 'Mudar para Tema Escuro' })).toBeNull();
     await fireEvent.press(getByRole('button', { name: 'Testar feedback tátil (Vibração)' }));
-    await fireEvent.press(getByRole('button', { name: 'Verificar permissão de armazenamento' }));
+    await fireEvent.press(getByRole('button', { name: 'Verificar permissão de notificações' }));
+  });
+
+  it('PainelScreen testa a permissão de notificações só onde ela existe (Android 13+)', async () => {
+    const solicitarPermissao = jest.fn(async () => ({ status: 'granted', concedida: true, mensagem: 'Notificações permitidas.' }));
+    setDispositivoBackend({ solicitarPermissao });
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const versao = jest.spyOn(Platform, 'Version', 'get').mockReturnValue(31);
+    try {
+      const { getByRole, findByText } = await renderComProvedores(<PainelScreen navigation={criarNavegacaoMock()} />);
+      const botao = getByRole('button', { name: 'Verificar permissão de notificações' });
+
+      // Android 12: não há pedido de permissão
+      await fireEvent.press(botao);
+      expect(await findByText(/notificações são permitidas por padrão/)).toBeTruthy();
+      expect(solicitarPermissao).not.toHaveBeenCalled();
+
+      // Android 13: pede POST_NOTIFICATIONS pelo serviço
+      versao.mockReturnValue(33);
+      await fireEvent.press(botao);
+      expect(solicitarPermissao).toHaveBeenCalledWith('notificacoes', expect.any(Object));
+      expect(await findByText('Notificações permitidas.')).toBeTruthy();
+    } finally {
+      jest.restoreAllMocks();
+      resetDispositivoBackend();
+    }
   });
 
   it('CursosScreen filtra por busca e categoria, limpa filtros, navega e exclui curso', async () => {
@@ -351,10 +379,11 @@ describe('Telas e fluxos completos do sistema', () => {
       <CertificadoScreen navigation={navCert} route={{ params: { matriculaId: 'mat-3' } }} />
     );
     expect(getTextCert('Certificado ainda não emitido')).toBeTruthy();
+    expect(getTextCert('A emissão marca a matrícula como certificada para liberar o compartilhamento.')).toBeTruthy();
     await fireEvent.press(getRoleCert('button', { name: 'Emitir certificado' }));
     expect(getTextCert('Certificado emitido e disponível')).toBeTruthy();
     await fireEvent.press(getRoleCert('button', { name: 'Compartilhar certificado' }));
-    await fireEvent.press(getRoleCert('button', { name: 'Salvar no dispositivo' }));
+    await fireEvent.press(getRoleCert('button', { name: 'Registrar cópia no app' }));
     await unmountCert();
 
     // CertificadoScreen com matrícula inexistente

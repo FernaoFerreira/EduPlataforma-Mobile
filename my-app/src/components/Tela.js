@@ -2,8 +2,8 @@ import React from 'react';
 import {
   View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, useWindowDimensions,
 } from 'react-native';
-import { cores, espaco } from '../theme';
-import { usePreferencias } from '../context/PreferenciasContext';
+import { espaco } from '../theme';
+import { useTema } from '../theme/useTema';
 
 /**
  * Adaptação a diferentes tamanhos de tela.
@@ -31,7 +31,7 @@ export function useLayoutResponsivo() {
  */
 export default function Tela({ children, comRolagem = true, estiloConteudo }) {
   const { larguraMaxima } = useLayoutResponsivo();
-  const { coresTema } = usePreferencias();
+  const { cores } = useTema();
 
   const corpo = (
     <View style={[estilos.limite, { maxWidth: larguraMaxima }, estiloConteudo]}>
@@ -41,7 +41,7 @@ export default function Tela({ children, comRolagem = true, estiloConteudo }) {
 
   return (
     <KeyboardAvoidingView
-      style={[estilos.raiz, { backgroundColor: coresTema?.fundo || cores.fundo }]}
+      style={[estilos.raiz, { backgroundColor: cores.fundo }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {comRolagem ? (
@@ -61,9 +61,12 @@ export default function Tela({ children, comRolagem = true, estiloConteudo }) {
 
 /**
  * Grade que vira duas colunas em telas largas e uma em telefones.
+ * `colunasCompactas={2}` mantém duas colunas também no telefone, para
+ * cartões de conteúdo curto (contagens, percentuais).
  */
-export function Grade({ children, espacamento = espaco.md }) {
-  const { colunas } = useLayoutResponsivo();
+export function Grade({ children, espacamento = espaco.md, colunasCompactas = 1 }) {
+  const { colunas: colunasLayout } = useLayoutResponsivo();
+  const colunas = Math.max(colunasLayout, colunasCompactas);
   const itens = React.Children.toArray(children);
 
   return (
@@ -81,7 +84,7 @@ export function Grade({ children, espacamento = espaco.md }) {
 }
 
 const estilos = StyleSheet.create({
-  raiz: { flex: 1, backgroundColor: cores.fundo },
+  raiz: { flex: 1 },
   rolagem: {
     flexGrow: 1,
     paddingHorizontal: espaco.lg,

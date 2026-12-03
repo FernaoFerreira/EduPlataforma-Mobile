@@ -42,7 +42,9 @@ import {
   aplicarEmissaoCertificado,
   calcularReceitas,
 } from '../utils/regrasNegocio';
-import { cores, espaco, tipografia } from '../theme';
+import { espaco } from '../theme';
+import { hojeIso } from '../utils/financeiro';
+import { useTema } from '../theme/useTema';
 
 /**
  * Camada de acesso a dados da aplicação — Etapas 4, 5 e 8.
@@ -148,6 +150,8 @@ export function DadosProvider({ children, dadosIniciais }) {
   const [carregando, setCarregando] = useState(!temDadosInjetados);
   const [online, setOnline] = useState(Boolean(dadosIniciais?.online));
   const [fonteInicial, setFonteInicial] = useState(dadosIniciais?.fonteInicial ?? 'local');
+  // Tela de carregamento acompanha o tema (o provider fica dentro de PreferenciasProvider).
+  const { cores, tipografia } = useTema();
 
   const onlineRef = useRef(Boolean(dadosIniciais?.online));
 
@@ -433,13 +437,16 @@ export function DadosProvider({ children, dadosIniciais }) {
   const registrarPagamento = useCallback((pagamentoId) => {
     if (!pagamentoId) return;
     setPagamentos((atual) => {
+      // Grava a data do recebimento: é ela que posiciona a receita no
+      // tempo no dashboard financeiro (o campo `data` é o vencimento).
+      const alteracao = { status: 'Pago', dataPagamento: hojeIso() };
       const novo = atual.map((p) =>
-        p.id === pagamentoId ? { ...p, status: 'Pago' } : p
+        p.id === pagamentoId && p.status !== 'Pago' ? { ...p, ...alteracao } : p
       );
       salvarColecao(CHAVES_STORAGE.PAGAMENTOS, novo);
 
       if (onlineRef.current) {
-        apiPatch(ENDPOINTS.PAGAMENTOS, pagamentoId, { status: 'Pago' }).catch(() => {});
+        apiPatch(ENDPOINTS.PAGAMENTOS, pagamentoId, alteracao).catch(() => {});
       }
 
       return novo;

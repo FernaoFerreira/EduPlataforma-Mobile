@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { Animated, StyleSheet, Text, AccessibilityInfo, Platform } from 'react-native';
-import { cores, espaco, raio, tipografia, sombra } from '../theme';
+import { Animated, Text, AccessibilityInfo, Platform } from 'react-native';
+import { espaco, raio } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
+import { dispararHaptico } from '../services/haptics';
 
 /**
  * Feedback visual global das ações (Etapa 3).
@@ -9,8 +11,22 @@ import { cores, espaco, raio, tipografia, sombra } from '../theme';
  *  - marca a região com accessibilityLiveRegion="polite" (Android), para que
  *    o leitor de tela anuncie a mudança sem interromper a leitura em curso;
  *  - dispara AccessibilityInfo.announceForAccessibility no iOS, que não
- *    possui live region equivalente.
+ *    possui live region equivalente;
+ *  - dispara o feedback tátil correspondente ao tipo do aviso, pelo serviço
+ *    central `services/haptics` (que respeita a preferência do usuário).
+ *
+ * mostrar(mensagem, tipo, { haptico })
+ *   tipo: 'sucesso' | 'erro' | 'aviso' | 'info'
+ *   haptico: sobrescreve o padrão do tipo — nome do serviço ('medium',
+ *            'warning'...) ou null para não vibrar.
  */
+
+const HAPTICO_POR_TIPO = {
+  sucesso: 'success',
+  erro: 'error',
+  aviso: 'warning',
+  info: null, // mensagens de andamento ("Preparando...") não vibram
+};
 
 const FeedbackContext = createContext(null);
 
@@ -20,13 +36,17 @@ export function FeedbackProvider({ children }) {
   const [aviso, setAviso] = useState(null); // { mensagem, tipo }
   const [opacidade] = useState(() => new Animated.Value(0));
   const temporizador = useRef(null);
+  const { cores } = useTema();
+  const estilos = useEstilos(criarEstilos);
 
   const esconder = useCallback(() => {
     Animated.timing(opacidade, { toValue: 0, duration: 180, useNativeDriver: true })
-      .start(() => setAviso(null));
+      .start(({ finished }) => { if (finished) setAviso(null); });
   }, [opacidade]);
 
-  const mostrar = useCallback((mensagem, tipo = 'sucesso') => {
+  const mostrar = useCallback((mensagem, tipo = 'sucesso', opcoes = {}) => {
+    const haptico = 'haptico' in opcoes ? opcoes.haptico : HAPTICO_POR_TIPO[tipo];
+    dispararHaptico(haptico);
     setAviso({ mensagem, tipo });
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(mensagem);
 
@@ -40,6 +60,7 @@ export function FeedbackProvider({ children }) {
   const paleta = {
     sucesso: { fundo: cores.sucesso },
     erro: { fundo: cores.erro },
+    aviso: { fundo: cores.aviso },
     info: { fundo: cores.primariaEscura },
   }[aviso?.tipo ?? 'sucesso'];
 
@@ -68,7 +89,7 @@ export function useFeedback() {
   return ctx;
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia, sombra }) => ({
   barra: {
     position: 'absolute',
     left: espaco.lg,
@@ -79,5 +100,5 @@ const estilos = StyleSheet.create({
     borderRadius: raio.md,
     ...sombra,
   },
-  texto: { ...tipografia.corpo, color: cores.papel, fontWeight: '600' },
+  texto: { ...tipografia.corpo, color: cores.sobrePrimaria, fontWeight: '600' },
 });

@@ -23,11 +23,15 @@ Quem administra uma plataforma EAD depende de um painel web no computador para t
 | Módulos e aulas em hierarquia por curso | implementado (Etapas 2–8) |
 | Matrículas, marcação de conclusão e emissão validada de certificado | implementado (Etapas 2–8) |
 | Planos, assinaturas e registro de pagamentos | implementado (Etapas 2–8) |
+| Dashboard financeiro: indicadores, gráficos interativos e filtros de período | implementado |
+| Feedback tátil (`expo-haptics`) nas interações, com opção global em Configurações | implementado |
 | Busca e filtros nas listagens | implementado (Etapas 2–3) |
 | Persistência local de dados no dispositivo (`AsyncStorage`) | implementado (Etapa 4) |
 | Integração com backend JSON Server, escrita dual e modo online/offline | implementado (Etapa 5) |
 | Integração com API externa Open Library sobre HTTPS para bibliografia | implementado (Etapa 6) |
 | Estado global compartilhado (`PreferenciasContext`: tema claro/escuro, aluno ativo, bibliografia) | implementado (Etapa 7) |
+| Tema escuro aplicado a todas as telas e componentes, com modo automático (segue o sistema) | implementado |
+| Tela própria de Configurações (aparência, preferências e informações do app) | implementado |
 | Recursos nativos (`Share API`, `PermissionsAndroid`, `Vibration`, exportação local) | implementado (Etapa 7) |
 | Segurança de transporte/dados, ESLint 9 e suíte Jest + RNTL (cobertura > 75%) | implementado (Etapa 8) |
 
@@ -37,14 +41,14 @@ Quem administra uma plataforma EAD depende de um painel web no computador para t
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │                                 React Native / Expo                                    │
 │  ┌───────────────────────┐                                                             │
-│  │ PreferenciasContext   │ ──(tema claro/escuro, aluno ativo, bibliografia)──┐         │
+│  │ PreferenciasContext   │ ──(tema claro/escuro/sistema, aluno, bibliografia)┐         │
 │  │ (AsyncStorage)        │                                                   │         │
 │  └───────────────────────┘                                                   │         │
 │        │                                                                     │         │
 │        ▼                                                                     ▼         │
 │  ┌────────────┐  ┌──────────────┐  ┌──────────────┐                    ┌─────────────┐ │
 │  │  Screens   │→ │ DadosContext │→ │  api.js      │───→ JSON Server    │ dispositivo │ │
-│  │  (13 telas)│  │  + utils/    │  │ (HTTPS/local)│     (porta 3000)   │ (Share API, │ │
+│  │  (14 telas)│  │  + utils/    │  │ (HTTPS/local)│     (porta 3000)   │ (Share API, │ │
 │  └─────┬──────┘  │  (regras +   │  └──────────────┘                    │ Permissions,│ │
 │        │         │  validações) │→ ┌──────────────┐                    │ Vibration)  │ │
 │        │         └──────────────┘  │ storage.js   │                    └──────┬──────┘ │
@@ -60,9 +64,11 @@ Quem administra uma plataforma EAD depende de um painel web no computador para t
 ## Tecnologias e ferramentas utilizadas
 
 **Aplicativo mobile:**
-- React `19.2.3` e React Native `0.86.3`
-- Expo SDK `57` (`~57.0.0`)
+- React `19.3.0` e React Native `0.88.1`
+- Expo SDK `58` (`~58.1.1`)
 - `@react-native-async-storage/async-storage` `2.2.0` (cache e persistência local de dados de domínio e preferências)
+- `expo-haptics` `~58.0.8` (feedback tátil centralizado em `src/services/haptics.js`)
+- `react-native-svg` `15.16.0` (base dos gráficos próprios do dashboard financeiro, sem biblioteca de gráficos de terceiros)
 - React Navigation `6` — `@react-navigation/bottom-tabs` (abas) e `@react-navigation/native-stack` (pilhas)
 - React Context API (`DadosContext`, `PreferenciasContext` e `FeedbackContext`)
 - JavaScript (sem bibliotecas de UI de terceiros: todos os componentes são próprios)
@@ -72,9 +78,9 @@ Quem administra uma plataforma EAD depende de um painel web no computador para t
 - Open Library Search API (`https://openlibrary.org/search.json`) — consulta pública via HTTPS
 
 **Qualidade de código e testes automatizados:**
-- **Jest `29` + `jest-expo` (`~57.0.5`) + `@testing-library/react-native` (`^14.1.1`)** — 8 suítes / 58 testes automatizados com coleta de cobertura
+- **Jest `30` + `jest-expo` (`~58.0.16`) + `@testing-library/react-native` (`^14.1.1`)** — 11 suítes / 97 testes automatizados com coleta de cobertura
 - **Node.js Test Runner (`node:test`)** — 5 suítes `.mjs` / 55 testes complementares de serviços
-- **ESLint `9` + `eslint-config-expo` (`~57.0.2`)** — análise estática em Flat Config para React, React Hooks, imports e JavaScript
+- **ESLint `9` + `eslint-config-expo` (`~58.0.4`)** — análise estática em Flat Config para React, React Hooks, imports e JavaScript
 
 ## Estrutura do projeto
 
@@ -89,7 +95,9 @@ EduPlataforma-Mobile/
 │   ├── etapa-05.md                   Primeira versão funcional com backend
 │   ├── etapa-06.md                   Integração com API ou serviço externo
 │   ├── etapa-07.md                   Estado global e recursos nativos do dispositivo
-│   └── etapa-08.md                   Segurança, testes automatizados e qualidade de código
+│   ├── etapa-08.md                   Segurança, testes automatizados e qualidade de código
+│   ├── tema-e-configuracoes.md       Correção do tema escuro e tela de Configurações
+│   └── financeiro-e-haptics.md       Dashboard financeiro e feedback tátil
 └── my-app/
     ├── .env.example                  Modelo de variáveis públicas de ambiente (URLs de API)
     ├── App.js                        Ponto de entrada; monta os provedores e a navegação
@@ -100,25 +108,29 @@ EduPlataforma-Mobile/
     ├── jest.config.js                Configuração do Jest e piso mínimo de cobertura (70%)
     ├── jest.setup.js                 Mocks e isolamento do ambiente de testes
     ├── src/
-    │   ├── theme/index.js            Tokens de cor (claro/escuro), espaço, tipografia e alvos
+    │   ├── theme/
+    │   │   ├── index.js              Tokens de cor (claro/escuro), espaço, tipografia e alvos
+    │   │   └── useTema.js            Hooks useTema/useEstilos: estilos do tema ativo
     │   ├── data/seed.js              Dados iniciais fictícios de demonstração
     │   ├── utils/
     │   │   ├── formatadores.js       Formatação segura de moeda (BRL) e datas ISO
     │   │   ├── validadores.js        Sanitização e validação pura de formulários e entidades
-    │   │   └── regrasNegocio.js      Integridade referencial, ordenação e regras de domínio
+    │   │   ├── regrasNegocio.js      Integridade referencial, ordenação e regras de domínio
+    │   │   └── financeiro.js         Cálculos do dashboard (indicadores, séries, períodos)
     │   ├── services/
     │   │   ├── api.js                Cliente HTTP/HTTPS REST com validação de transporte e caminho
     │   │   ├── livrosApi.js          Cliente HTTPS para a Open Library API
     │   │   ├── storage.js            Persistência AsyncStorage com bloqueio de chaves sensíveis
-    │   │   └── dispositivo.js        Share API, PermissionsAndroid, Vibration e exportação local
+    │   │   ├── dispositivo.js        Share API, PermissionsAndroid, Vibration e exportação local
+    │   │   └── haptics.js            Feedback tátil centralizado (expo-haptics)
     │   ├── context/
     │   │   ├── DadosContext.js       Estado, CRUD protegido, escrita dual (backend + local)
-    │   │   ├── PreferenciasContext.js Tema claro/escuro, bibliografia e aluno ativo
+    │   │   ├── PreferenciasContext.js Fonte única das preferências: tema, bibliografia, aluno ativo
     │   │   └── FeedbackContext.js    Avisos visuais e acessíveis de confirmação e erro
-    │   ├── components/               8 módulos exportando 13 componentes/hooks reutilizáveis
-    │   ├── navigation/index.js       Estrutura combinada de abas inferiores + pilhas nativas
-    │   ├── screens/                  13 telas da aplicação
-    │   └── __tests__/                8 suítes Jest + React Native Testing Library (58 testes)
+    │   ├── components/               11 módulos de componentes reutilizáveis (incluindo Graficos.js)
+    │   ├── navigation/index.js       Abas inferiores + pilhas nativas + Configurações acima das abas
+    │   ├── screens/                  14 telas da aplicação (incluindo ConfiguracoesScreen)
+    │   └── __tests__/                11 suítes Jest + React Native Testing Library (97 testes)
     └── test/                         5 suítes complementares no Node Test Runner (55 testes)
 ```
 
@@ -189,6 +201,7 @@ npx eas-cli build --platform android --profile preview
 - **Sem autenticação nem controle de acesso por papéis (RBAC):** o atributo `perfil` em Pessoas classifica registros do domínio, sem restringir rotas.
 - **Formato do certificado:** exportação local gera comprovante digital estruturado JSON e compartilhamento textual nativo, sem renderização vetorial em PDF.
 - **Ícones textuais** nas abas para manter o projeto enxuto e sem bibliotecas visuais extras.
+- **Histórico financeiro limitado ao modelo de dados:** pagamentos não têm status "Cancelado" nos dados de exemplo, pagamentos antigos não têm data de recebimento (usa-se o vencimento) e assinaturas não guardam data de cancelamento; por isso o dashboard mostra novas assinaturas, mas não a evolução das ativas. Detalhes em [`docs/financeiro-e-haptics.md`](docs/financeiro-e-haptics.md).
 
 ## Documentação das etapas
 
@@ -199,6 +212,8 @@ npx eas-cli build --platform android --profile preview
 - [`docs/etapa-06.md`](docs/etapa-06.md) — integração com API externa Open Library
 - [`docs/etapa-07.md`](docs/etapa-07.md) — estado global (`PreferenciasContext`) e recursos nativos
 - [`docs/etapa-08.md`](docs/etapa-08.md) — segurança, testes automatizados, cobertura e qualidade de código (ESLint)
+- [`docs/tema-e-configuracoes.md`](docs/tema-e-configuracoes.md) — correção do tema escuro e tela de Configurações
+- [`docs/financeiro-e-haptics.md`](docs/financeiro-e-haptics.md) — dashboard financeiro e feedback tátil
 
 ## Autor
 
