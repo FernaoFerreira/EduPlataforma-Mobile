@@ -127,6 +127,28 @@ describe('Serviços e Segurança (Etapas 4, 5, 6, 7 e 8)', () => {
       expect(await verificarConexao()).toBe(false);
     });
 
+    it('indica a causa do erro: status HTTP quando o servidor responde, rede quando não responde', async () => {
+      global.fetch = jest.fn(async () => ({ ok: false, status: 404, statusText: 'Not Found', text: async () => '' }));
+      const erroHttp = await remover(ENDPOINTS.CURSOS, 'cur-x').catch((e) => e);
+      expect(erroHttp).toEqual(expect.objectContaining({ status: 404, message: 'HTTP 404: Not Found' }));
+      expect(erroHttp.rede).toBeUndefined();
+
+      global.fetch = jest.fn(async () => {
+        throw new TypeError('Network request failed');
+      });
+      const erroRede = await remover(ENDPOINTS.CURSOS, 'cur-x').catch((e) => e);
+      expect(erroRede).toEqual(expect.objectContaining({ rede: true, message: 'Network request failed' }));
+      expect(erroRede.status).toBeUndefined();
+
+      global.fetch = jest.fn(async () => {
+        const abort = new Error('aborted');
+        abort.name = 'AbortError';
+        throw abort;
+      });
+      const erroTempo = await listar(ENDPOINTS.CURSOS).catch((e) => e);
+      expect(erroTempo).toEqual(expect.objectContaining({ rede: true, message: 'Tempo de conexão com o servidor esgotado.' }));
+    });
+
     it('carregarTodosDoBackend agrega as 9 coleções simultaneamente', async () => {
       global.fetch = jest.fn(async () => ({
         ok: true,
