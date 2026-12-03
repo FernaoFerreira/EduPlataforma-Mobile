@@ -1,6 +1,6 @@
 import React from 'react';
 import { Alert, Platform } from 'react-native';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
 import { DadosProvider } from '../context/DadosContext';
 import { FeedbackProvider } from '../context/FeedbackContext';
 import { PreferenciasProvider } from '../context/PreferenciasContext';
@@ -18,6 +18,8 @@ import MatriculaFormScreen from '../screens/MatriculaFormScreen';
 import CertificadoScreen from '../screens/CertificadoScreen';
 import FinanceiroScreen from '../screens/FinanceiroScreen';
 import { setDispositivoBackend, resetDispositivoBackend } from '../services/dispositivo';
+import { enfileirar, moverParaFalhas, lerFila } from '../services/fila';
+import { atualizarContagens } from '../services/sincronizacao';
 
 function renderComProvedores(ui, dadosIniciais = {}) {
   return render(
@@ -70,6 +72,54 @@ describe('Telas e fluxos completos do sistema', () => {
     expect(queryByRole('button', { name: 'Mudar para Tema Escuro' })).toBeNull();
     await fireEvent.press(getByRole('button', { name: 'Testar feedback tátil (Vibração)' }));
     await fireEvent.press(getByRole('button', { name: 'Verificar permissão de notificações' }));
+  });
+
+  it('PainelScreen mostra pendências e recusas da fila, com ações para as recusas', async () => {
+    const [recusada] = await enfileirar([{ metodo: 'PUT', endpoint: 'cursos', registroId: 'cur-1', corpo: { id: 'cur-1' } }]);
+    await enfileirar([{ metodo: 'PATCH', endpoint: 'assinaturas', registroId: 'ass-1', corpo: { ativa: false } }]);
+    await moverParaFalhas(recusada.id, new Error('HTTP 400'));
+    await atualizarContagens();
+
+    let mensagemAlerta = null;
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, mensagem, botoes) => {
+      mensagemAlerta = mensagem;
+      botoes.find((b) => b.style === 'destructive').onPress();
+    });
+    const { getByText, getByRole, queryByText, findByText } = await renderComProvedores(
+      <PainelScreen navigation={criarNavegacaoMock()} />
+    );
+
+    // Offline (dados injetados sem servidor): o texto não promete mais substituição.
+    expect(getByText('Sem conexão com o servidor. As alterações ficam salvas neste aparelho e são enviadas quando a conexão voltar.')).toBeTruthy();
+    expect(getByText('1 alteração(ões) aguardando envio.')).toBeTruthy();
+    expect(getByText('1 alteração(ões) recusadas pelo servidor')).toBeTruthy();
+
+    // Tentar de novo: a recusa volta para a fila (offline, fica aguardando)
+    await fireEvent.press(getByRole('button', { name: 'Tentar enviar de novo' }));
+    await waitFor(() => expect(queryByText(/recusadas pelo servidor/)).toBeNull());
+    expect(getByText('2 alteração(ões) aguardando envio.')).toBeTruthy();
+
+    // Sincronizar sem servidor: avisa quantas alterações aguardam envio
+    await fireEvent.press(getByRole('button', { name: 'Sincronizar com servidor' }));
+    expect(await findByText('Sincronização incompleta: 2 alteração(ões) aguardando envio.')).toBeTruthy();
+
+    // Nova recusa e descarte (confirmado no alerta)
+    await act(async () => {
+      const [primeira] = await lerFila();
+      await moverParaFalhas(primeira.id, new Error('HTTP 400'));
+      await atualizarContagens();
+    });
+    await fireEvent.press(getByRole('button', { name: 'Descartar recusadas' }));
+    await waitFor(() => expect(queryByText(/recusadas pelo servidor/)).toBeNull());
+    expect(getByText('1 alteração(ões) aguardando envio.')).toBeTruthy();
+
+    // Restaurar avisa que os dados do servidor voltam e descarta as pendências
+    await fireEvent.press(getByRole('button', { name: 'Restaurar dados de exemplo' }));
+    expect(mensagemAlerta).toMatch(/Com o servidor conectado, os dados do servidor voltam na próxima sincronização\./);
+    await waitFor(() => expect(queryByText(/aguardando envio/)).toBeNull());
+    expect(await lerFila()).toEqual([]);
+
+    alertSpy.mockRestore();
   });
 
   it('PainelScreen testa a permissão de notificações só onde ela existe (Android 13+)', async () => {

@@ -197,7 +197,9 @@ npx eas-cli build --platform android --profile preview
 
 ## Limitações conhecidas
 
-- **Sincronização unidirecional:** ao sincronizar manualmente com o JSON Server, prevalecem os registros do servidor sobre os locais.
+- **Sincronização sem detecção de conflitos:** alterações feitas offline ficam numa fila (`@eduplataforma:fila`) e são enviadas em ordem quando a conexão volta; os dados do servidor só substituem os locais quando não há nada pendente nem recusado. Se outro cliente alterar o mesmo registro, vale a última gravação enviada.
+- **Ordem de referências na fila:** a compactação mantém um `POST` pendente na sua posição original ao combiná-lo com edições posteriores do mesmo registro. Se ele passar a referenciar um registro criado depois (ex.: curso apontando para uma categoria nova), a referência pode chegar ao servidor antes do registro referenciado. Com o JSON Server isso não causa erro, porque ele não valida chaves estrangeiras.
+- **Restauração só no aparelho:** "Restaurar dados de exemplo" descarta as alterações pendentes e recusadas e restaura apenas o armazenamento local; com o servidor conectado, os dados dele voltam na próxima sincronização.
 - **Sem autenticação nem controle de acesso por papéis (RBAC):** o atributo `perfil` em Pessoas classifica registros do domínio, sem restringir rotas.
 - **Formato do certificado:** exportação local gera comprovante digital estruturado JSON e compartilhamento textual nativo, sem renderização vetorial em PDF.
 - **Ícones textuais** nas abas para manter o projeto enxuto e sem bibliotecas visuais extras.

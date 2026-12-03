@@ -50,9 +50,35 @@ export default function PainelScreen({ navigation }) {
     const resultado = await dados.sincronizarComBackend();
     if (resultado.sucesso) {
       mostrar('Dados sincronizados com o servidor.', 'sucesso');
+    } else if (resultado.pendentes > 0) {
+      mostrar(`Sincronização incompleta: ${resultado.pendentes} alteração(ões) aguardando envio.`, 'erro');
     } else {
       mostrar('Falha ao sincronizar. Usando dados locais.', 'erro');
     }
+  };
+
+  const tentarRecusadasDeNovo = async () => {
+    await dados.tentarFalhasNovamente();
+    mostrar('Alterações recusadas voltaram para a fila de envio.', 'info');
+  };
+
+  const descartarRecusadas = () => {
+    haptics.warning();
+    Alert.alert(
+      'Descartar alterações recusadas',
+      'As alterações recusadas pelo servidor deixam de ser enviadas. Os dados deste aparelho não mudam agora, mas a próxima sincronização traz os dados do servidor.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Descartar',
+          style: 'destructive',
+          onPress: async () => {
+            await dados.descartarFalhas();
+            mostrar('Alterações recusadas descartadas.', 'info');
+          },
+        },
+      ]
+    );
   };
 
   const testarVibracao = () => {
@@ -186,7 +212,7 @@ export default function PainelScreen({ navigation }) {
             <Text style={tipografia.apoio}>
               {dados.online
                 ? 'As operações são salvas no servidor e no dispositivo.'
-                : 'Sem conexão com o servidor. As alterações ficam salvas apenas neste aparelho e podem ser substituídas pelos dados do servidor na próxima sincronização.'}
+                : 'Sem conexão com o servidor. As alterações ficam salvas neste aparelho e são enviadas quando a conexão voltar.'}
             </Text>
           </View>
           <Etiqueta
@@ -197,11 +223,35 @@ export default function PainelScreen({ navigation }) {
         <Text style={[tipografia.apoio, { marginBottom: espaco.sm }]}>
           Fonte de dados: {dados.fonteInicial === 'backend' ? 'Servidor (JSON Server)' : 'Armazenamento local (AsyncStorage)'}
         </Text>
+        {dados.pendentes > 0 && (
+          <Text style={[tipografia.apoio, { marginBottom: espaco.sm }]}>
+            {dados.pendentes} alteração(ões) aguardando envio.
+          </Text>
+        )}
+        {dados.falhas > 0 && (
+          <View style={{ marginBottom: espaco.sm, gap: espaco.sm }}>
+            <Text style={[tipografia.apoio, { color: cores.erro }]}>
+              {dados.falhas} alteração(ões) recusadas pelo servidor
+            </Text>
+            <Botao
+              titulo="Tentar enviar de novo"
+              variante="secundaria"
+              onPress={tentarRecusadasDeNovo}
+              dica="Devolve as alterações recusadas para a fila de envio"
+            />
+            <Botao
+              titulo="Descartar recusadas"
+              variante="texto"
+              onPress={descartarRecusadas}
+              dica="Deixa de enviar as alterações recusadas pelo servidor"
+            />
+          </View>
+        )}
         <Botao
           titulo="Sincronizar com servidor"
           variante="secundaria"
           onPress={sincronizar}
-          dica="Busca os dados mais recentes do servidor"
+          dica="Envia as alterações pendentes e busca os dados mais recentes do servidor"
         />
       </Cartao>
 
@@ -222,7 +272,7 @@ export default function PainelScreen({ navigation }) {
             haptics.warning();
             Alert.alert(
               'Restaurar dados de exemplo',
-              'Deseja redefinir os dados para os registros de demonstração originais? As alterações feitas serão substituídas.',
+              'Deseja redefinir os dados deste aparelho para os registros de demonstração originais? As alterações feitas aqui, inclusive as que aguardam envio, serão descartadas. Com o servidor conectado, os dados do servidor voltam na próxima sincronização.',
               [
                 { text: 'Cancelar', style: 'cancel' },
                 {
