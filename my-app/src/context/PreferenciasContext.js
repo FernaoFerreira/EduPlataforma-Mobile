@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Appearance, useColorScheme } from 'react-native';
 import {
   carregarPreferencias,
@@ -43,6 +43,9 @@ const PreferenciasContext = createContext(null);
 export function PreferenciasProvider({ children }) {
   const [preferencias, setPreferencias] = useState(PREFERENCIAS_PADRAO);
   const [carregado, setCarregado] = useState(false);
+  // Valor mais recente, lido pelas ações: duas alterações no mesmo evento se
+  // acumulam sem depender de um updater de setState (que não pode gravar).
+  const preferenciasRef = useRef(PREFERENCIAS_PADRAO);
 
   // Carrega preferências persistidas no AsyncStorage ao iniciar
   useEffect(() => {
@@ -51,6 +54,7 @@ export function PreferenciasProvider({ children }) {
       try {
         const salvas = await carregarPreferencias();
         if (ativo) {
+          preferenciasRef.current = salvas;
           setPreferencias(salvas);
           setCarregado(true);
         }
@@ -83,12 +87,11 @@ export function PreferenciasProvider({ children }) {
 
   // Atualiza e persiste alterações
   const atualizarPreferencias = useCallback(async (atualizacoes) => {
-    setPreferencias((anteriores) => {
-      const novas = { ...anteriores, ...atualizacoes };
-      // Persiste assincronamente no AsyncStorage
-      salvarPreferencias(novas).catch(() => {});
-      return novas;
-    });
+    const novas = { ...preferenciasRef.current, ...atualizacoes };
+    preferenciasRef.current = novas;
+    setPreferencias(novas);
+    // Persiste assincronamente no AsyncStorage, fora do updater de estado
+    salvarPreferencias(novas).catch(() => {});
   }, []);
 
   // Alterna a partir do tema em uso; sai do modo 'sistema' se estiver nele.
@@ -103,22 +106,23 @@ export function PreferenciasProvider({ children }) {
   }, [atualizarPreferencias]);
 
   const alternarBibliografia = useCallback(() => {
-    atualizarPreferencias({ exibirBibliografia: !preferencias.exibirBibliografia });
-  }, [preferencias.exibirBibliografia, atualizarPreferencias]);
+    atualizarPreferencias({ exibirBibliografia: !preferenciasRef.current.exibirBibliografia });
+  }, [atualizarPreferencias]);
 
   const definirAlunoAtivo = useCallback((alunoId) => {
     atualizarPreferencias({ alunoAtivoId: alunoId || null });
   }, [atualizarPreferencias]);
 
   const alternarNotificacoes = useCallback(() => {
-    atualizarPreferencias({ notificacoesHabilitadas: !preferencias.notificacoesHabilitadas });
-  }, [preferencias.notificacoesHabilitadas, atualizarPreferencias]);
+    atualizarPreferencias({ notificacoesHabilitadas: !preferenciasRef.current.notificacoesHabilitadas });
+  }, [atualizarPreferencias]);
 
   const definirHaptics = useCallback((ligado) => {
     atualizarPreferencias({ hapticsHabilitado: Boolean(ligado) });
   }, [atualizarPreferencias]);
 
   const redefinirPreferencias = useCallback(async () => {
+    preferenciasRef.current = PREFERENCIAS_PADRAO;
     setPreferencias(PREFERENCIAS_PADRAO);
     await salvarPreferencias(PREFERENCIAS_PADRAO);
   }, []);
