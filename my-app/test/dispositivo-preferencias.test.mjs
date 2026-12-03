@@ -125,8 +125,14 @@ describe('ETAPA 07 — Recursos do Dispositivo: Compartilhamento Nativo (Share A
     assert.ok(texto.includes('React Native Avançado'));
     assert.ok(texto.includes('40 horas'));
     assert.ok(texto.includes('Prof. Carlos'));
-    assert.ok(texto.includes('mat-100'));
-    assert.ok(texto.includes('https://eduplataforma.app/validar/mat-100'));
+    assert.ok(texto.includes('Código de referência: mat-100'));
+    assert.ok(!texto.includes('https://'));
+    assert.ok(texto.includes('Data de emissão não registrada'));
+
+    const emitido = formatarTextoCertificado({
+      aluno, curso, professor, matricula: { ...matricula, dataEmissao: '2026-12-02' },
+    });
+    assert.ok(emitido.includes('Data de emissão: 02/12/2026'));
   });
 
   it('2. formatarTextoCurso() gera resumo com investimento, professor e ementa', () => {
@@ -311,14 +317,17 @@ describe('ETAPA 07 — Recursos do Dispositivo: Permissões, Vibração e Export
     assert.equal(duracaoVibrada, 150);
   });
 
-  it('5. exportarCertificadoLocal() bloqueia operação quando permissão é negada', async () => {
+  it('5. exportarCertificadoLocal() não solicita permissão e salva o documento', async () => {
+    let chamadasPermissao = 0;
     setDispositivoBackend({
+      // Mesmo que o sistema negasse, o registro interno não depende de permissão.
       async solicitarPermissao() {
-        return {
-          status: 'denied',
-          concedida: false,
-          mensagem: 'Permissão negada.',
-        };
+        chamadasPermissao += 1;
+        return { status: 'denied', concedida: false, mensagem: 'Permissão negada.' };
+      },
+      async verificarPermissao() {
+        chamadasPermissao += 1;
+        return { status: 'denied', concedida: false, mensagem: 'Permissão negada.' };
       },
     });
 
@@ -329,21 +338,18 @@ describe('ETAPA 07 — Recursos do Dispositivo: Permissões, Vibração e Export
       professor: { nome: 'Carlos' },
     });
 
-    assert.equal(resultado.sucesso, false);
-    assert.equal(resultado.permissaoNegada, true);
-    assert.ok(resultado.mensagem.includes('recusada'));
+    assert.equal(chamadasPermissao, 0);
+    assert.equal(resultado.sucesso, true);
+    assert.equal('permissaoNegada' in resultado, false);
 
-    // Garante que nenhum documento foi gravado sem permissão
     const exportados = await listarCertificadosExportados();
-    assert.equal(exportados.length, 0);
+    assert.equal(exportados.length, 1);
+    assert.equal(exportados[0].matriculaId, 'mat-1');
   });
 
   it('6. exportarCertificadoLocal() gera comprovante digital, aciona vibração e persiste', async () => {
     let vibrou = false;
     setDispositivoBackend({
-      async solicitarPermissao() {
-        return { status: 'granted', concedida: true, mensagem: 'Concedida' };
-      },
       vibrar() {
         vibrou = true;
         return true;
@@ -361,7 +367,8 @@ describe('ETAPA 07 — Recursos do Dispositivo: Permissões, Vibração e Export
     assert.equal(vibrou, true);
     assert.ok(resultado.documento);
     assert.equal(resultado.documento.matriculaId, 'mat-888');
-    assert.ok(resultado.documento.hashAutenticidade.startsWith('SHA256-'));
+    assert.ok(resultado.documento.codigoReferencia.startsWith('REF-'));
+    assert.equal('hashAutenticidade' in resultado.documento, false);
     assert.equal(resultado.documento.formato, 'JSON-CERT-DIGITAL');
 
     // Confirma persistência do arquivo no dispositivo

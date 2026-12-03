@@ -4,11 +4,7 @@
     "slug": "eduplataforma-mobile",
     "version": "1.0.0",
     "orientation": "default",
-    "userInterfaceStyle": "light",
-    "splash": {
-      "resizeMode": "contain",
-      "backgroundColor": "#EDF0F7"
-    },
+    "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -17,6 +13,9 @@
     },
     "android": {
       "package": "com.fernaoferreira.eduplataforma",
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#2F4BA8"
       }
@@ -25,6 +24,16 @@
       "eas": {
         "projectId": "b5f0d789-f271-4090-9613-bb0a5a7d59fd"
       }
-    }
+    },
+    "plugins": [
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#EDF0F7",
+          "resizeMode": "contain"
+        }
+      ]
+    ]
   }
 }

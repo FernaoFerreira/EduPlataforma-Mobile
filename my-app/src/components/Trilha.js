@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { cores, espaco, raio, tipografia, alvo } from '../theme';
+import { View, Text, Pressable } from 'react-native';
+import { espaco, raio, alvo } from '../theme';
+import { useEstilos } from '../theme/useTema';
 
 /**
  * Trilha da plataforma: Categorias → Cursos → Módulos → Matrículas.
@@ -10,6 +11,7 @@ import { cores, espaco, raio, tipografia, alvo } from '../theme';
  * Cada degrau é também um atalho de navegação para a respectiva listagem.
  */
 export function Trilha({ etapas }) {
+  const estilos = useEstilos(criarEstilos);
   return (
     <View
       style={estilos.trilha}
@@ -43,6 +45,7 @@ export function Trilha({ etapas }) {
  * Métrica secundária do painel.
  */
 export function CartaoMetrica({ rotulo, valor, apoio, onPress, dica }) {
+  const estilos = useEstilos(criarEstilos);
   const conteudo = (
     <View style={estilos.metrica}>
       <Text style={estilos.metricaValor}>{valor}</Text>
@@ -66,7 +69,7 @@ export function CartaoMetrica({ rotulo, valor, apoio, onPress, dica }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   trilha: {
     flexDirection: 'row',
     alignItems: 'stretch',

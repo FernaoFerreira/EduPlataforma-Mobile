@@ -1,6 +1,8 @@
 import React from 'react';
-import { Pressable, Text, StyleSheet } from 'react-native';
-import { cores, espaco, raio, tipografia, sombra, alvo } from '../theme';
+import { Pressable, Text } from 'react-native';
+import { espaco, raio, alvo } from '../theme';
+import { useEstilos } from '../theme/useTema';
+import haptics from '../services/haptics';
 
 /**
  * Ação principal da tela (sempre "adicionar", em todas as listagens).
@@ -12,9 +14,13 @@ import { cores, espaco, raio, tipografia, sombra, alvo } from '../theme';
  *     reduz acionamento acidental.
  */
 export default function BotaoFlutuante({ titulo, onPress, dica }) {
+  const estilos = useEstilos(criarEstilos);
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptics.light();
+        onPress?.();
+      }}
       accessibilityRole="button"
       accessibilityLabel={titulo}
       accessibilityHint={dica}
@@ -26,7 +32,7 @@ export default function BotaoFlutuante({ titulo, onPress, dica }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia, sombra }) => ({
   botao: {
     position: 'absolute',
     right: espaco.lg,
@@ -41,5 +47,5 @@ const estilos = StyleSheet.create({
     elevation: 6,
   },
   pressionado: { backgroundColor: cores.primariaEscura, transform: [{ scale: 0.97 }] },
-  texto: { ...tipografia.corpoForte, color: cores.papel },
+  texto: { ...tipografia.corpoForte, color: cores.sobrePrimaria },
 });

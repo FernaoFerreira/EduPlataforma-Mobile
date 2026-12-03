@@ -1,6 +1,8 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { cores, espaco, raio, tipografia, alvo } from '../theme';
+import { View, Text, Pressable } from 'react-native';
+import { espaco, raio, alvo } from '../theme';
+import { useEstilos } from '../theme/useTema';
+import haptics from '../services/haptics';
 
 /**
  * Seleção de uma opção entre poucas, apresentada como chips.
@@ -19,6 +21,7 @@ export default function CampoSelecao({
   obrigatorio = false,
   mensagemVazia = 'Nenhuma opção disponível.',
 }) {
+  const estilos = useEstilos(criarEstilos);
   return (
     <View style={estilos.grupo}>
       <Text style={estilos.rotulo}>
@@ -35,7 +38,10 @@ export default function CampoSelecao({
             return (
               <Pressable
                 key={opcao.valor}
-                onPress={() => onSelecionar(opcao.valor)}
+                onPress={() => {
+                  haptics.selection();
+                  onSelecionar(opcao.valor);
+                }}
                 hitSlop={6}
                 accessibilityRole="radio"
                 accessibilityLabel={opcao.texto}
@@ -63,7 +69,7 @@ export default function CampoSelecao({
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   grupo: { marginBottom: espaco.lg },
   rotulo: { ...tipografia.corpoForte, marginBottom: espaco.sm },
   asterisco: { color: cores.erro },
@@ -81,7 +87,7 @@ const estilos = StyleSheet.create({
   chipPressionado: { backgroundColor: cores.primariaClara },
   chipErro: { borderColor: cores.erro },
   chipTexto: { ...tipografia.corpo, fontWeight: '600' },
-  chipTextoSelecionado: { color: cores.papel },
+  chipTextoSelecionado: { color: cores.sobrePrimaria },
   vazio: { ...tipografia.apoio, fontStyle: 'italic' },
   erro: { ...tipografia.apoio, color: cores.erro, marginTop: espaco.xs, fontWeight: '600' },
 });

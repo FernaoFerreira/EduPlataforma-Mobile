@@ -1,16 +1,21 @@
 import React, { useState, useLayoutEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, Pressable } from 'react-native';
 import Tela from '../components/Tela';
 import LinhaLista, { BotaoAcao } from '../components/LinhaLista';
 import { Etiqueta, EstadoVazio } from '../components/Cartao';
 import CampoTexto from '../components/CampoTexto';
 import Botao from '../components/Botao';
 import BotaoFlutuante from '../components/BotaoFlutuante';
+import { AcoesCabecalho, BotaoCabecalho, BotaoConfiguracoes } from '../components/BotaoCabecalho';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
-import { cores, espaco, tipografia, alvo, raio } from '../theme';
+import haptics from '../services/haptics';
+import { espaco, alvo, raio } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 export default function CursosScreen({ navigation }) {
+  const estilos = useEstilos(criarEstilos);
+  const { cores } = useTema();
   const dados = useDados();
   const { mostrar } = useFeedback();
   const [busca, setBusca] = useState('');
@@ -21,16 +26,14 @@ export default function CursosScreen({ navigation }) {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <Pressable
-          onPress={() => navigation.navigate('Categorias')}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Categorias"
-          accessibilityHint="Abre o cadastro de categorias"
-          style={({ pressed }) => [estilos.acaoCabecalho, pressed && estilos.acaoCabecalhoPressionada]}
-        >
-          <Text style={estilos.acaoCabecalhoTexto}>Categorias</Text>
-        </Pressable>
+        <AcoesCabecalho>
+          <BotaoCabecalho
+            texto="Categorias"
+            onPress={() => navigation.navigate('Categorias')}
+            dica="Abre o cadastro de categorias"
+          />
+          <BotaoConfiguracoes />
+        </AcoesCabecalho>
       ),
     });
   }, [navigation]);
@@ -46,7 +49,7 @@ export default function CursosScreen({ navigation }) {
 
   const excluir = (curso) => {
     dados.removerCurso(curso.id);
-    mostrar(`Curso "${curso.titulo}" excluído.`, 'info');
+    mostrar(`Curso "${curso.titulo}" excluído.`, 'info', { haptico: 'medium' });
   };
 
   return (
@@ -155,9 +158,13 @@ export default function CursosScreen({ navigation }) {
 }
 
 function FiltroChip({ texto, ativo, onPress }) {
+  const estilos = useEstilos(criarEstilos);
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptics.selection();
+        onPress();
+      }}
       hitSlop={6}
       accessibilityRole="radio"
       accessibilityLabel={`Categoria ${texto}`}
@@ -173,7 +180,7 @@ function FiltroChip({ texto, ativo, onPress }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   filtros: { flexDirection: 'row', flexWrap: 'wrap', gap: espaco.sm, marginBottom: espaco.md },
   chip: {
     minHeight: alvo.minimo,
@@ -187,14 +194,6 @@ const estilos = StyleSheet.create({
   chipAtivo: { backgroundColor: cores.primaria, borderColor: cores.primaria },
   chipPressionado: { backgroundColor: cores.primariaClara },
   chipTexto: { ...tipografia.corpo, fontWeight: '600', fontSize: 15 },
-  chipTextoAtivo: { color: cores.papel },
+  chipTextoAtivo: { color: cores.sobrePrimaria },
   contagem: { ...tipografia.apoio, marginBottom: espaco.md },
-  acaoCabecalho: {
-    minHeight: alvo.minimo,
-    justifyContent: 'center',
-    paddingHorizontal: espaco.sm,
-    borderRadius: raio.sm,
-  },
-  acaoCabecalhoPressionada: { backgroundColor: cores.primariaClara },
-  acaoCabecalhoTexto: { ...tipografia.corpoForte, color: cores.primaria, fontSize: 15 },
 });

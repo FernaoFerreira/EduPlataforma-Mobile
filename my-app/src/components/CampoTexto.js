@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet } from 'react-native';
-import { cores, espaco, raio, tipografia, alvo } from '../theme';
+import { View, Text, TextInput } from 'react-native';
+import { espaco, raio, alvo } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 /**
  * Campo de entrada de texto.
@@ -24,6 +25,8 @@ export default function CampoTexto({
   ...resto
 }) {
   const [focado, setFocado] = useState(false);
+  const { cores, escuro } = useTema();
+  const estilos = useEstilos(criarEstilos);
 
   return (
     <View style={estilos.grupo}>
@@ -37,6 +40,9 @@ export default function CampoTexto({
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={cores.textoSecundario}
+        selectionColor={cores.primaria}
+        cursorColor={cores.primaria}
+        keyboardAppearance={escuro ? 'dark' : 'light'}
         onFocus={() => setFocado(true)}
         onBlur={() => setFocado(false)}
         multiline={multilinha}
@@ -61,7 +67,7 @@ export default function CampoTexto({
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   grupo: { marginBottom: espaco.lg },
   rotulo: { ...tipografia.corpoForte, marginBottom: espaco.sm },
   asterisco: { color: cores.erro },

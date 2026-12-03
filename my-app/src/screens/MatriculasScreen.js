@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import Tela from '../components/Tela';
 import LinhaLista, { BotaoAcao } from '../components/LinhaLista';
 import { Etiqueta, EstadoVazio } from '../components/Cartao';
@@ -9,7 +9,8 @@ import BotaoFlutuante from '../components/BotaoFlutuante';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { formatarData } from '../utils/formatadores';
-import { cores, espaco, tipografia } from '../theme';
+import { espaco } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 const FILTROS = [
   { valor: 'todas', texto: 'Todas' },
@@ -19,6 +20,8 @@ const FILTROS = [
 ];
 
 export default function MatriculasScreen({ navigation }) {
+  const estilos = useEstilos(criarEstilos);
+  const { cores } = useTema();
   const dados = useDados();
   const { mostrar } = useFeedback();
   const [filtro, setFiltro] = useState('todas');
@@ -36,7 +39,9 @@ export default function MatriculasScreen({ navigation }) {
       matricula.concluida
         ? `Conclusão de ${aluno?.nome ?? 'aluno'} desfeita em "${curso?.titulo ?? 'curso'}".`
         : `${aluno?.nome ?? 'Aluno'} concluiu "${curso?.titulo ?? 'curso'}".`,
-      matricula.concluida ? 'info' : 'sucesso'
+      matricula.concluida ? 'info' : 'sucesso',
+      // desfazer a conclusão é uma ação simples; concluir é confirmação
+      matricula.concluida ? { haptico: 'light' } : undefined
     );
   };
 
@@ -94,7 +99,7 @@ export default function MatriculasScreen({ navigation }) {
                 ].filter(Boolean)}
                 onExcluir={() => {
                   dados.crudMatriculas.remover(matricula.id);
-                  mostrar('Matrícula cancelada.', 'info');
+                  mostrar('Matrícula cancelada.', 'info', { haptico: 'medium' });
                 }}
                 textoConfirmacaoExclusao={`Cancelar a matrícula de ${aluno?.nome ?? 'este aluno'} em "${curso?.titulo ?? 'este curso'}"?`}
                 acoesExtras={
@@ -139,6 +144,6 @@ export default function MatriculasScreen({ navigation }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ tipografia }) => ({
   contagem: { ...tipografia.apoio, marginBottom: espaco.md },
 });

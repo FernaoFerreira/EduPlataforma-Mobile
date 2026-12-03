@@ -18,7 +18,7 @@ export default function CategoriasScreen({ navigation }) {
       mostrar(resultado.motivo, 'erro');
       return;
     }
-    mostrar('Categoria excluída.', 'info');
+    mostrar('Categoria excluída.', 'info', { haptico: 'medium' });
   };
 
   return (

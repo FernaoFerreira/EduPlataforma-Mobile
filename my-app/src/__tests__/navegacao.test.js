@@ -49,3 +49,14 @@ describe('App e Navegação integrada (Abas + Pilhas)', () => {
     expect(getByText('Assinaturas')).toBeTruthy();
   });
 });
+
+describe('Atalhos do Painel com o app recém-aberto', () => {
+  it('a Trilha abre Categorias sem visitar a aba Cursos antes', async () => {
+    const { findByText, getByLabelText, findByRole } = await render(<App />);
+
+    expect(await findByText('Visão geral da plataforma')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Categorias: 3 registros'));
+    expect(await findByRole('button', { name: 'Nova categoria' })).toBeTruthy();
+  });
+});

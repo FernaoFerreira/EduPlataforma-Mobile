@@ -1,6 +1,6 @@
 import React from 'react';
-import { Alert } from 'react-native';
-import { render, fireEvent } from '@testing-library/react-native';
+import { Alert, Platform } from 'react-native';
+import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
 import { DadosProvider } from '../context/DadosContext';
 import { FeedbackProvider } from '../context/FeedbackContext';
 import { PreferenciasProvider } from '../context/PreferenciasContext';
@@ -17,6 +17,9 @@ import MatriculasScreen from '../screens/MatriculasScreen';
 import MatriculaFormScreen from '../screens/MatriculaFormScreen';
 import CertificadoScreen from '../screens/CertificadoScreen';
 import FinanceiroScreen from '../screens/FinanceiroScreen';
+import { setDispositivoBackend, resetDispositivoBackend } from '../services/dispositivo';
+import { enfileirar, moverParaFalhas, lerFila } from '../services/fila';
+import { atualizarContagens } from '../services/sincronizacao';
 
 function renderComProvedores(ui, dadosIniciais = {}) {
   return render(
@@ -39,7 +42,7 @@ function criarNavegacaoMock() {
 describe('Telas e fluxos completos do sistema', () => {
   it('PainelScreen exibe métricas reais, alerta de certificados pendentes e navega pelos atalhos', async () => {
     const nav = criarNavegacaoMock();
-    const { getByText, getByRole, getByLabelText } = await renderComProvedores(
+    const { getByText, getByRole, getByLabelText, queryByText, queryByRole } = await renderComProvedores(
       <PainelScreen navigation={nav} />
     );
 
@@ -48,7 +51,7 @@ describe('Telas e fluxos completos do sistema', () => {
     expect(getByText(/aluno concluiu um curso e ainda não recebeu o certificado/)).toBeTruthy();
 
     await fireEvent.press(getByLabelText('Categorias: 3 registros'));
-    expect(nav.navigate).toHaveBeenCalledWith('Categorias');
+    expect(nav.navigate).toHaveBeenCalledWith('AbaCursos', { screen: 'Categorias', initial: false });
 
     await fireEvent.press(getByLabelText('Pessoas: 6'));
     expect(nav.navigate).toHaveBeenCalledWith('AbaPessoas', { screen: 'Usuarios' });
@@ -63,10 +66,85 @@ describe('Telas e fluxos completos do sistema', () => {
     expect(nav.navigate).toHaveBeenCalledWith('AbaMatriculas', { screen: 'MatriculaForm' });
 
     await fireEvent.press(getByRole('button', { name: 'Sincronizar com servidor' }));
-    await fireEvent.press(getByRole('button', { name: 'Mudar para Tema Escuro' }));
-    await fireEvent.press(getByRole('button', { name: 'Ocultar referências nos cursos' }));
+
+    // As preferências ficam na tela de Configurações, não mais no painel.
+    expect(queryByText(/Preferências globais/)).toBeNull();
+    expect(queryByRole('button', { name: 'Mudar para Tema Escuro' })).toBeNull();
     await fireEvent.press(getByRole('button', { name: 'Testar feedback tátil (Vibração)' }));
-    await fireEvent.press(getByRole('button', { name: 'Verificar permissão de armazenamento' }));
+    await fireEvent.press(getByRole('button', { name: 'Verificar permissão de notificações' }));
+  });
+
+  it('PainelScreen mostra pendências e recusas da fila, com ações para as recusas', async () => {
+    const [recusada] = await enfileirar([{ metodo: 'PUT', endpoint: 'cursos', registroId: 'cur-1', corpo: { id: 'cur-1' } }]);
+    await enfileirar([{ metodo: 'PATCH', endpoint: 'assinaturas', registroId: 'ass-1', corpo: { ativa: false } }]);
+    await moverParaFalhas(recusada.id, new Error('HTTP 400'));
+    await atualizarContagens();
+
+    let mensagemAlerta = null;
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, mensagem, botoes) => {
+      mensagemAlerta = mensagem;
+      botoes.find((b) => b.style === 'destructive').onPress();
+    });
+    const { getByText, getByRole, queryByText, findByText } = await renderComProvedores(
+      <PainelScreen navigation={criarNavegacaoMock()} />
+    );
+
+    // Offline (dados injetados sem servidor): o texto não promete mais substituição.
+    expect(getByText('Sem conexão com o servidor. As alterações ficam salvas neste aparelho e são enviadas quando a conexão voltar.')).toBeTruthy();
+    expect(getByText('1 alteração(ões) aguardando envio.')).toBeTruthy();
+    expect(getByText('1 alteração(ões) recusadas pelo servidor')).toBeTruthy();
+
+    // Tentar de novo: a recusa volta para a fila (offline, fica aguardando)
+    await fireEvent.press(getByRole('button', { name: 'Tentar enviar de novo' }));
+    await waitFor(() => expect(queryByText(/recusadas pelo servidor/)).toBeNull());
+    expect(getByText('2 alteração(ões) aguardando envio.')).toBeTruthy();
+
+    // Sincronizar sem servidor: avisa quantas alterações aguardam envio
+    await fireEvent.press(getByRole('button', { name: 'Sincronizar com servidor' }));
+    expect(await findByText('Sincronização incompleta: 2 alteração(ões) aguardando envio.')).toBeTruthy();
+
+    // Nova recusa e descarte (confirmado no alerta)
+    await act(async () => {
+      const [primeira] = await lerFila();
+      await moverParaFalhas(primeira.id, new Error('HTTP 400'));
+      await atualizarContagens();
+    });
+    await fireEvent.press(getByRole('button', { name: 'Descartar recusadas' }));
+    await waitFor(() => expect(queryByText(/recusadas pelo servidor/)).toBeNull());
+    expect(getByText('1 alteração(ões) aguardando envio.')).toBeTruthy();
+
+    // Restaurar avisa que os dados do servidor voltam e descarta as pendências
+    await fireEvent.press(getByRole('button', { name: 'Restaurar dados de exemplo' }));
+    expect(mensagemAlerta).toMatch(/Com o servidor conectado, os dados do servidor voltam na próxima sincronização\./);
+    await waitFor(() => expect(queryByText(/aguardando envio/)).toBeNull());
+    expect(await lerFila()).toEqual([]);
+
+    alertSpy.mockRestore();
+  });
+
+  it('PainelScreen testa a permissão de notificações só onde ela existe (Android 13+)', async () => {
+    const solicitarPermissao = jest.fn(async () => ({ status: 'granted', concedida: true, mensagem: 'Notificações permitidas.' }));
+    setDispositivoBackend({ solicitarPermissao });
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const versao = jest.spyOn(Platform, 'Version', 'get').mockReturnValue(31);
+    try {
+      const { getByRole, findByText } = await renderComProvedores(<PainelScreen navigation={criarNavegacaoMock()} />);
+      const botao = getByRole('button', { name: 'Verificar permissão de notificações' });
+
+      // Android 12: não há pedido de permissão
+      await fireEvent.press(botao);
+      expect(await findByText(/notificações são permitidas por padrão/)).toBeTruthy();
+      expect(solicitarPermissao).not.toHaveBeenCalled();
+
+      // Android 13: pede POST_NOTIFICATIONS pelo serviço
+      versao.mockReturnValue(33);
+      await fireEvent.press(botao);
+      expect(solicitarPermissao).toHaveBeenCalledWith('notificacoes', expect.any(Object));
+      expect(await findByText('Notificações permitidas.')).toBeTruthy();
+    } finally {
+      jest.restoreAllMocks();
+      resetDispositivoBackend();
+    }
   });
 
   it('CursosScreen filtra por busca e categoria, limpa filtros, navega e exclui curso', async () => {
@@ -290,9 +368,17 @@ describe('Telas e fluxos completos do sistema', () => {
     await unmountForm();
 
     const navEdit = criarNavegacaoMock();
-    const { getByRole: getRoleEdit } = await renderComProvedores(
+    const { getByRole: getRoleEdit, getByText: getTextEdit } = await renderComProvedores(
       <UsuarioFormScreen navigation={navEdit} route={{ params: { usuarioId: 'usr-1' } }} />
     );
+
+    // Ana é responsável por cursos: não pode virar Aluno
+    await fireEvent.press(getRoleEdit('radio', { name: 'Aluno' }));
+    await fireEvent.press(getRoleEdit('button', { name: 'Salvar alterações' }));
+    expect(getTextEdit(/Ana Ribeiro é responsável por 2 curso\(s\)/)).toBeTruthy();
+    expect(navEdit.goBack).not.toHaveBeenCalled();
+
+    await fireEvent.press(getRoleEdit('radio', { name: 'Professor' }));
     await fireEvent.press(getRoleEdit('button', { name: 'Salvar alterações' }));
     expect(navEdit.goBack).toHaveBeenCalledTimes(1);
 
@@ -351,11 +437,20 @@ describe('Telas e fluxos completos do sistema', () => {
       <CertificadoScreen navigation={navCert} route={{ params: { matriculaId: 'mat-3' } }} />
     );
     expect(getTextCert('Certificado ainda não emitido')).toBeTruthy();
+    expect(getTextCert('A emissão marca a matrícula como certificada para liberar o compartilhamento.')).toBeTruthy();
     await fireEvent.press(getRoleCert('button', { name: 'Emitir certificado' }));
     expect(getTextCert('Certificado emitido e disponível')).toBeTruthy();
+    expect(getTextCert(/^Emitido em \d{2}\/\d{2}\/\d{4}$/)).toBeTruthy();
     await fireEvent.press(getRoleCert('button', { name: 'Compartilhar certificado' }));
-    await fireEvent.press(getRoleCert('button', { name: 'Salvar no dispositivo' }));
+    await fireEvent.press(getRoleCert('button', { name: 'Registrar cópia no app' }));
     await unmountCert();
+
+    // Certificado antigo (mat-1), emitido antes de a data ser gravada
+    const { getByText: getTextAntigo, unmount: unmountAntigo } = await renderComProvedores(
+      <CertificadoScreen navigation={navCert} route={{ params: { matriculaId: 'mat-1' } }} />
+    );
+    expect(getTextAntigo('Data de emissão não registrada')).toBeTruthy();
+    await unmountAntigo();
 
     // CertificadoScreen com matrícula inexistente
     const { getByText: getCertVazio } = await renderComProvedores(

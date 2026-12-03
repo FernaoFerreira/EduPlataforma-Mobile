@@ -34,6 +34,8 @@ export const CHAVES_STORAGE = {
   INICIALIZADO: '@eduplataforma:inicializado',
   PREFERENCIAS: '@eduplataforma:preferencias',
   DOCUMENTOS_SALVOS: '@eduplataforma:documentos_salvos',
+  FILA: '@eduplataforma:fila',
+  FILA_FALHAS: '@eduplataforma:fila_falhas',
 };
 
 // Fallback de memória para ambientes sem driver nativo/browser (ex.: testes unitários puros em Node)
@@ -256,6 +258,7 @@ export const PREFERENCIAS_PADRAO = {
   exibirBibliografia: true,
   alunoAtivoId: null,
   notificacoesHabilitadas: true,
+  hapticsHabilitado: true,
 };
 
 /**

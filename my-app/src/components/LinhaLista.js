@@ -1,7 +1,9 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
-import { cores, espaco, raio, tipografia, alvo } from '../theme';
+import { View, Text, Pressable, Alert } from 'react-native';
+import { espaco, raio, alvo } from '../theme';
+import { useEstilos } from '../theme/useTema';
 import { Cartao } from './Cartao';
+import haptics from '../services/haptics';
 
 /**
  * Item de lista com título, descrição, etiquetas e ações.
@@ -23,7 +25,12 @@ export default function LinhaLista({
   textoConfirmacaoExclusao,
   acoesExtras,
 }) {
+  const estilos = useEstilos(criarEstilos);
+  // Abrir a confirmação avisa (warning). O resultado da exclusão vibra na
+  // mensagem que a tela mostra depois: impacto médio se excluiu, erro se
+  // a regra de negócio bloqueou.
   const confirmarExclusao = () => {
+    haptics.warning();
     Alert.alert(
       'Excluir registro',
       textoConfirmacaoExclusao || `Excluir "${titulo}"? Esta ação não pode ser desfeita.`,
@@ -44,7 +51,7 @@ export default function LinhaLista({
     >
       <View style={estilos.topo}>
         <View style={estilos.textos}>
-          <Text style={tipografia.corpoForte}>{titulo}</Text>
+          <Text style={estilos.titulo}>{titulo}</Text>
           {!!descricao && <Text style={estilos.descricao}>{descricao}</Text>}
           {!!detalhe && <Text style={estilos.detalhe}>{detalhe}</Text>}
         </View>
@@ -58,7 +65,10 @@ export default function LinhaLista({
           {onEditar && (
             <BotaoAcao
               texto="Editar"
-              onPress={onEditar}
+              onPress={() => {
+                haptics.light();
+                onEditar();
+              }}
               rotulo={`Editar ${titulo}`}
               dica="Abre o formulário de edição"
             />
@@ -79,6 +89,7 @@ export default function LinhaLista({
 }
 
 export function BotaoAcao({ texto, onPress, rotulo, dica, destrutivo = false, ativo = false }) {
+  const estilos = useEstilos(criarEstilos);
   return (
     <Pressable
       onPress={onPress}
@@ -96,8 +107,8 @@ export function BotaoAcao({ texto, onPress, rotulo, dica, destrutivo = false, at
       <Text
         style={[
           estilos.acaoTexto,
-          destrutivo && { color: cores.erro },
-          ativo && { color: cores.papel },
+          destrutivo && estilos.acaoTextoDestrutivo,
+          ativo && estilos.acaoTextoAtivo,
         ]}
       >
         {texto}
@@ -106,10 +117,11 @@ export function BotaoAcao({ texto, onPress, rotulo, dica, destrutivo = false, at
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   cartao: { marginBottom: espaco.md, gap: espaco.md },
   topo: { flexDirection: 'row', alignItems: 'flex-start' },
   textos: { flex: 1, gap: 2 },
+  titulo: { ...tipografia.corpoForte },
   descricao: { ...tipografia.apoio },
   detalhe: { ...tipografia.micro, marginTop: espaco.xs },
   etiquetas: { flexDirection: 'row', flexWrap: 'wrap', gap: espaco.sm },
@@ -135,4 +147,6 @@ const estilos = StyleSheet.create({
   acaoDestrutiva: { borderColor: cores.erro },
   acaoPressionada: { backgroundColor: cores.primariaClara },
   acaoTexto: { ...tipografia.corpoForte, color: cores.primaria, fontSize: 15 },
+  acaoTextoDestrutivo: { color: cores.erro },
+  acaoTextoAtivo: { color: cores.sobrePrimaria },
 });

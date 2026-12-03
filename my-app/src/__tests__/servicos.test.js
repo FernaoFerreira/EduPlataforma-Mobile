@@ -127,6 +127,28 @@ describe('Serviços e Segurança (Etapas 4, 5, 6, 7 e 8)', () => {
       expect(await verificarConexao()).toBe(false);
     });
 
+    it('indica a causa do erro: status HTTP quando o servidor responde, rede quando não responde', async () => {
+      global.fetch = jest.fn(async () => ({ ok: false, status: 404, statusText: 'Not Found', text: async () => '' }));
+      const erroHttp = await remover(ENDPOINTS.CURSOS, 'cur-x').catch((e) => e);
+      expect(erroHttp).toEqual(expect.objectContaining({ status: 404, message: 'HTTP 404: Not Found' }));
+      expect(erroHttp.rede).toBeUndefined();
+
+      global.fetch = jest.fn(async () => {
+        throw new TypeError('Network request failed');
+      });
+      const erroRede = await remover(ENDPOINTS.CURSOS, 'cur-x').catch((e) => e);
+      expect(erroRede).toEqual(expect.objectContaining({ rede: true, message: 'Network request failed' }));
+      expect(erroRede.status).toBeUndefined();
+
+      global.fetch = jest.fn(async () => {
+        const abort = new Error('aborted');
+        abort.name = 'AbortError';
+        throw abort;
+      });
+      const erroTempo = await listar(ENDPOINTS.CURSOS).catch((e) => e);
+      expect(erroTempo).toEqual(expect.objectContaining({ rede: true, message: 'Tempo de conexão com o servidor esgotado.' }));
+    });
+
     it('carregarTodosDoBackend agrega as 9 coleções simultaneamente', async () => {
       global.fetch = jest.fn(async () => ({
         ok: true,
@@ -233,10 +255,7 @@ describe('Serviços e Segurança (Etapas 4, 5, 6, 7 e 8)', () => {
           return true;
         },
         verificarPermissao: async () => ({ status: 'granted', concedida: true, mensagem: 'OK' }),
-        solicitarPermissao: async (tipo) =>
-          tipo === 'armazenamento'
-            ? { status: 'granted', concedida: true, mensagem: 'Autorizado' }
-            : { status: 'denied', concedida: false, mensagem: 'Negado' },
+        solicitarPermissao: jest.fn(async () => ({ status: 'denied', concedida: false, mensagem: 'Negado' })),
         compartilhar: async ({ titulo }) => ({
           sucesso: true,
           acao: 'compartilhado',
@@ -266,6 +285,8 @@ describe('Serviços e Segurança (Etapas 4, 5, 6, 7 e 8)', () => {
       });
       expect(resCert.sucesso).toBe(true);
 
+      const backend = { solicitarPermissao: jest.fn() };
+      setDispositivoBackend({ ...backend, vibrar: () => true });
       const exp = await exportarCertificadoLocal({
         matricula: { id: 'mat-100', data: '2026-03-02' },
         aluno: { nome: 'Carla' },
@@ -273,7 +294,9 @@ describe('Serviços e Segurança (Etapas 4, 5, 6, 7 e 8)', () => {
         professor: { nome: 'Ana' },
       });
       expect(exp.sucesso).toBe(true);
+      expect(exp.mensagem).toMatch(/^Cópia do certificado CERT-mat-100-\d+ registrada no app com sucesso!$/);
       expect((await listarCertificadosExportados()).length).toBe(1);
+      expect(backend.solicitarPermissao).not.toHaveBeenCalled();
     });
 
     it('PreferenciasProvider alterna tema, bibliografia, aluno ativo e redefine padrões', async () => {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import Tela from '../components/Tela';
 import { Cartao, Etiqueta, EstadoVazio } from '../components/Cartao';
 import Botao from '../components/Botao';
@@ -8,7 +8,8 @@ import { useFeedback } from '../context/FeedbackContext';
 import { usePreferencias } from '../context/PreferenciasContext';
 import { compartilharCertificado, exportarCertificadoLocal } from '../services/dispositivo';
 import { formatarData } from '../utils/formatadores';
-import { cores, espaco, raio, tipografia } from '../theme';
+import { espaco, raio } from '../theme';
+import { useEstilos, useTema } from '../theme/useTema';
 
 /**
  * Tela apresentada como modal: é uma tarefa pontual, que termina e devolve o
@@ -16,10 +17,12 @@ import { cores, espaco, raio, tipografia } from '../theme';
  * traz o gesto de arrastar para baixo além do botão "Fechar".
  */
 export default function CertificadoScreen({ navigation, route }) {
+  const estilos = useEstilos(criarEstilos);
+  const { tipografia } = useTema();
   const { matriculaId } = route?.params ?? {};
   const dados = useDados();
   const { mostrar } = useFeedback();
-  const { alunoAtivoId, coresTema } = usePreferencias();
+  const { alunoAtivoId } = usePreferencias();
 
   const [compartilhando, setCompartilhando] = useState(false);
   const [exportando, setExportando] = useState(false);
@@ -71,13 +74,12 @@ export default function CertificadoScreen({ navigation, route }) {
 
   const handleExportar = async () => {
     setExportando(true);
-    mostrar('Solicitando autorização e gerando arquivo...', 'info');
+    mostrar('Registrando cópia...', 'info');
     try {
       const resultado = await exportarCertificadoLocal({ matricula, aluno, curso, professor });
       if (resultado.sucesso) {
-        mostrar(resultado.mensagem, 'sucesso');
-      } else if (resultado.permissaoNegada) {
-        mostrar(resultado.mensagem, 'erro');
+        // o serviço de exportação já vibrou ao salvar: não repetir
+        mostrar(resultado.mensagem, 'sucesso', { haptico: null });
       } else {
         mostrar(resultado.mensagem || 'Falha ao exportar documento.', 'erro');
       }
@@ -97,25 +99,29 @@ export default function CertificadoScreen({ navigation, route }) {
       )}
 
       <View
-        style={[
-          estilos.certificado,
-          coresTema && { backgroundColor: coresTema.papel, borderColor: coresTema.acento },
-        ]}
+        style={estilos.certificado}
         accessible
         accessibilityRole="summary"
         accessibilityLabel={`Certificado de conclusão de ${aluno?.nome ?? 'aluno'} no curso ${curso?.titulo ?? ''}, ${curso?.cargaHoraria ?? 0} horas`}
       >
-        <Text style={[estilos.selo, coresTema && { color: coresTema.acento }]}>Certificado de conclusão</Text>
-        <Text style={[estilos.nome, coresTema && { color: coresTema.tinta }]}>{aluno?.nome ?? 'Aluno'}</Text>
-        <Text style={[estilos.texto, coresTema && { color: coresTema.textoSecundario }]}>concluiu o curso</Text>
-        <Text style={[estilos.curso, coresTema && { color: coresTema.primaria }]}>{curso?.titulo ?? 'Curso'}</Text>
-        <View style={[estilos.divisor, coresTema && { backgroundColor: coresTema.borda }]} />
-        <Text style={[estilos.rodape, coresTema && { color: coresTema.textoSecundario }]}>
+        <Text style={estilos.selo}>Certificado de conclusão</Text>
+        <Text style={estilos.nome}>{aluno?.nome ?? 'Aluno'}</Text>
+        <Text style={estilos.texto}>concluiu o curso</Text>
+        <Text style={estilos.curso}>{curso?.titulo ?? 'Curso'}</Text>
+        <View style={estilos.divisor} />
+        <Text style={estilos.rodape}>
           {curso?.cargaHoraria ?? 0} horas · Responsável: {professor?.nome ?? 'não definido'}
         </Text>
-        <Text style={[estilos.rodape, coresTema && { color: coresTema.textoSecundario }]}>
+        <Text style={estilos.rodape}>
           Matrícula em {formatarData(matricula.data)}
         </Text>
+        {matricula.certificadoEmitido && (
+          <Text style={estilos.rodape}>
+            {matricula.dataEmissao
+              ? `Emitido em ${formatarData(matricula.dataEmissao)}`
+              : 'Data de emissão não registrada'}
+          </Text>
+        )}
       </View>
 
       <Cartao estilo={{ marginTop: espaco.lg }}>
@@ -128,9 +134,9 @@ export default function CertificadoScreen({ navigation, route }) {
         </Text>
         <Text style={[tipografia.apoio, { marginTop: espaco.xs, marginBottom: espaco.md }]}>
           {matricula.certificadoEmitido
-            ? 'Você pode compartilhar o certificado diretamente através de outros aplicativos ou exportar uma cópia local para a memória do dispositivo.'
+            ? 'Você pode compartilhar o certificado diretamente através de outros aplicativos ou registrar uma cópia dele no app.'
             : matricula.concluida
-              ? 'A emissão registra a data e marca a matrícula como certificada para liberar o compartilhamento.'
+              ? 'A emissão marca a matrícula como certificada para liberar o compartilhamento.'
               : 'Conclua a matrícula na listagem antes de emitir o certificado.'}
         </Text>
 
@@ -147,11 +153,11 @@ export default function CertificadoScreen({ navigation, route }) {
               dica="Abre o menu de compartilhamento do dispositivo para enviar o certificado por WhatsApp, E-mail ou redes"
             />
             <Botao
-              titulo={exportando ? 'Salvando no aparelho...' : 'Salvar no dispositivo'}
+              titulo={exportando ? 'Registrando cópia...' : 'Registrar cópia no app'}
               variante="secundaria"
               onPress={handleExportar}
               desabilitado={exportando}
-              dica="Salva o certificado na memória local do aparelho, solicitando a permissão necessária"
+              dica="Guarda uma cópia do certificado nos registros internos do app"
             />
           </View>
         )}
@@ -167,7 +173,7 @@ export default function CertificadoScreen({ navigation, route }) {
   );
 }
 
-const estilos = StyleSheet.create({
+const criarEstilos = ({ cores, tipografia }) => ({
   tarjaAtiva: { marginBottom: espaco.sm, alignItems: 'center' },
   certificado: {
     backgroundColor: cores.papel,

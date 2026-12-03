@@ -108,13 +108,18 @@ function sanitizarCaminho(endpoint, id) {
 
 /**
  * Wrapper do fetch com timeout, parse de JSON e tratamento de erros.
+ *
+ * Erros lançados indicam a causa: `erro.rede = true` quando o servidor não
+ * respondeu (falha de rede ou tempo esgotado) e `erro.status` com o código
+ * HTTP quando respondeu com erro.
  */
 async function requisicao(caminho, opcoes = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
+  let resposta;
   try {
-    const resposta = await fetch(`${baseUrl}/${caminho}`, {
+    resposta = await fetch(`${baseUrl}/${caminho}`, {
       ...opcoes,
       headers: {
         'Content-Type': 'application/json',
@@ -122,24 +127,26 @@ async function requisicao(caminho, opcoes = {}) {
       },
       signal: controller.signal,
     });
-
-    clearTimeout(timer);
-
-    if (!resposta.ok) {
-      const corpo = await resposta.text().catch(() => '');
-      throw new Error(`HTTP ${resposta.status}: ${corpo || resposta.statusText}`);
-    }
-
-    const texto = await resposta.text();
-    return texto ? JSON.parse(texto) : null;
   } catch (erro) {
+    // Falha de rede ou tempo esgotado: o servidor não respondeu.
+    const falha = erro.name === 'AbortError'
+      ? new Error('Tempo de conexão com o servidor esgotado.')
+      : erro;
+    falha.rede = true;
+    throw falha;
+  } finally {
     clearTimeout(timer);
+  }
 
-    if (erro.name === 'AbortError') {
-      throw new Error('Tempo de conexão com o servidor esgotado.');
-    }
+  if (!resposta.ok) {
+    const corpo = await resposta.text().catch(() => '');
+    const erro = new Error(`HTTP ${resposta.status}: ${corpo || resposta.statusText}`);
+    erro.status = resposta.status;
     throw erro;
   }
+
+  const texto = await resposta.text();
+  return texto ? JSON.parse(texto) : null;
 }
 
 // ---- CRUD genérico por endpoint ----

@@ -12,6 +12,7 @@
 
 import { salvarDocumentoLocal, listarDocumentosLocais } from './storage.js';
 import { formatarData, formatarMoeda } from '../utils/formatadores.js';
+import { hapticsHabilitado } from './haptics.js';
 
 function obterReactNative() {
   try {
@@ -38,6 +39,9 @@ export function resetDispositivoBackend() {
  * @param {number} duracaoMs - Duração da vibração em milissegundos (padrão: 100ms)
  */
 export function vibrarDispositivo(duracaoMs = 100) {
+  // Respeita a preferência global "Feedback tátil" (Configurações).
+  if (!hapticsHabilitado()) return false;
+
   if (backendCustomizado?.vibrar) {
     return backendCustomizado.vibrar(duracaoMs);
   }
@@ -262,10 +266,10 @@ export function formatarTextoCertificado({ aluno, curso, matricula, professor })
   const tituloCurso = curso?.titulo || 'Curso de Capacitação';
   const cargaHoraria = curso?.cargaHoraria || 0;
   const nomeProfessor = professor?.nome || 'Coordenação Pedagógica';
-  const dataConclusao = matricula?.data
-    ? formatarData(matricula.data)
-    : new Date().toLocaleDateString('pt-BR');
-  const codigoAutenticacao = matricula?.id || 'EDU-CERT';
+  const linhaEmissao = matricula?.dataEmissao
+    ? `Data de emissão: ${formatarData(matricula.dataEmissao)}`
+    : 'Data de emissão não registrada';
+  const codigoReferencia = matricula?.id || 'EDU-CERT';
 
   return `🎓 CERTIFICADO DE CONCLUSÃO — EduPlataforma Mobile
 
@@ -273,11 +277,8 @@ Certificamos que ${nomeAluno} concluiu com aproveitamento o curso:
 "${tituloCurso}" (${cargaHoraria} horas).
 
 • Responsável: ${nomeProfessor}
-• Data de emissão: ${dataConclusao}
-• Código de validação: ${codigoAutenticacao}
-
-Verifique a autenticidade deste certificado em:
-https://eduplataforma.app/validar/${codigoAutenticacao}`;
+• ${linhaEmissao}
+• Código de referência: ${codigoReferencia}`;
 }
 
 /**
@@ -286,9 +287,8 @@ https://eduplataforma.app/validar/${codigoAutenticacao}`;
 export async function compartilharCertificado({ aluno, curso, matricula, professor }) {
   const mensagem = formatarTextoCertificado({ aluno, curso, matricula, professor });
   const titulo = `Certificado de Conclusão - ${curso?.titulo || 'EduPlataforma'}`;
-  const url = `https://eduplataforma.app/validar/${matricula?.id || ''}`;
 
-  return await compartilharTexto({ titulo, mensagem, url });
+  return await compartilharTexto({ titulo, mensagem });
 }
 
 /**
@@ -335,26 +335,12 @@ export async function compartilharCurso({ curso, professor, categoria }) {
  * @param {object} params.aluno
  * @param {object} params.curso
  * @param {object} params.professor
- * @returns {Promise<{ sucesso: boolean, documento?: object, mensagem: string, permissaoNegada?: boolean }>}
+ * O registro fica no AsyncStorage do app, que não exige permissão de sistema.
+ *
+ * @returns {Promise<{ sucesso: boolean, documento?: object, mensagem: string }>}
  */
 export async function exportarCertificadoLocal({ matricula, aluno, curso, professor }) {
-  // 1. Gerenciamento de Permissão de Armazenamento
-  const permissao = await solicitarPermissao('armazenamento', {
-    titulo: 'Permissão de Armazenamento',
-    mensagem: 'A EduPlataforma precisa de acesso ao armazenamento do dispositivo para salvar seu certificado digital.',
-  });
-
-  if (!permissao.concedida) {
-    return {
-      sucesso: false,
-      permissaoNegada: true,
-      mensagem: permissao.status === 'never_ask_again'
-        ? 'Permissão bloqueada nas configurações do sistema. Habilite o armazenamento para salvar o arquivo.'
-        : 'Permissão de armazenamento recusada. Não foi possível gravar o certificado no dispositivo.',
-    };
-  }
-
-  // 2. Geração do registro digital do certificado com hash de autenticidade
+  // 1. Geração do registro digital do certificado com código de referência
   const dataExportacao = new Date().toISOString();
   const identificadorArquivo = `CERT-${matricula.id}-${Date.now()}`;
   const documento = {
@@ -364,23 +350,23 @@ export async function exportarCertificadoLocal({ matricula, aluno, curso, profes
     cursoTitulo: curso?.titulo || 'Curso',
     cargaHoraria: curso?.cargaHoraria || 0,
     professorNome: professor?.nome || 'EduPlataforma',
-    dataEmissao: matricula.data,
+    dataEmissao: matricula.dataEmissao ?? null,
     dataExportacao,
     formato: 'JSON-CERT-DIGITAL',
-    hashAutenticidade: `SHA256-${matricula.id.slice(0, 8)}-${Date.now().toString(36).toUpperCase()}`,
+    codigoReferencia: `REF-${matricula.id.slice(0, 8)}-${Date.now().toString(36).toUpperCase()}`,
     tamanhoBytes: 1024 + (curso?.titulo?.length || 0) * 4,
   };
 
-  // 3. Salva no armazenamento persistente de documentos do dispositivo
+  // 2. Salva o registro no armazenamento interno do app (AsyncStorage)
   await salvarDocumentoLocal(documento);
 
-  // 4. Feedback tátil nativo (vibração de confirmação de 150ms)
+  // 3. Feedback tátil nativo (vibração de confirmação de 150ms)
   vibrarDispositivo(150);
 
   return {
     sucesso: true,
     documento,
-    mensagem: `Certificado ${documento.id} exportado e salvo com sucesso no dispositivo!`,
+    mensagem: `Cópia do certificado ${documento.id} registrada no app com sucesso!`,
   };
 }
 
