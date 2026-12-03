@@ -176,18 +176,18 @@ describe('PreferenciasContext — gravação fora do updater', () => {
       </React.StrictMode>
     );
 
-    const setItem = jest.spyOn(AsyncStorage, 'setItem');
+    // setItem do mock já é um jest.fn: lê as chamadas a partir deste ponto.
+    const inicio = AsyncStorage.setItem.mock.calls.length;
     await act(async () => {
       prefs.definirTema('escuro');
       prefs.definirHaptics(false);
     });
 
-    const gravacoes = setItem.mock.calls.filter(([chave]) => chave === CHAVES_STORAGE.PREFERENCIAS);
+    const gravacoes = AsyncStorage.setItem.mock.calls.slice(inicio).filter(([chave]) => chave === CHAVES_STORAGE.PREFERENCIAS);
     expect(gravacoes).toHaveLength(2);
     const ultima = JSON.parse(gravacoes[1][1]);
     expect(ultima).toEqual(expect.objectContaining({ tema: 'escuro', hapticsHabilitado: false }));
     expect(prefs.modoTema).toBe('escuro');
     expect(prefs.hapticsHabilitado).toBe(false);
-    setItem.mockRestore();
   });
 });

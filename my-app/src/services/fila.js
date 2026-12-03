@@ -128,6 +128,15 @@ export function versaoFila() {
   return versao;
 }
 
+/**
+ * Avisa, de forma síncrona, que uma alteração local vai ser enfileirada.
+ * O enfileiramento em si é assíncrono; sem este aviso, um download do
+ * servidor que termina antes dele poderia sobrescrever a alteração.
+ */
+export function anunciarAlteracao() {
+  versao += 1;
+}
+
 /** Marca o item que está sendo enviado (a compactação não o altera). */
 export function marcarEmEnvio(itemId) {
   emEnvioId = itemId;
