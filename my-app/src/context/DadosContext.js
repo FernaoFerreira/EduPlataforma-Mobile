@@ -6,6 +6,7 @@ import React, {
   useCallback,
   useEffect,
   useRef,
+  useSyncExternalStore,
 } from 'react';
 import { View, Text, ActivityIndicator } from 'react-native';
 import {
@@ -19,22 +20,25 @@ import {
   assinaturasIniciais,
   pagamentosIniciais,
 } from '../data/seed';
+import { carregarTodosOsDados, restaurarDadosIniciais } from '../services/storage';
+import { ENDPOINTS } from '../services/api';
+import { gravar, op } from '../services/repositorio';
 import {
-  CHAVES_STORAGE,
-  carregarTodosOsDados,
-  salvarColecao,
-  salvarTodosOsDados,
-  restaurarDadosIniciais,
-} from '../services/storage';
+  anunciarAlteracao,
+  limparFila,
+  devolverFalhas,
+  descartarFalhas as descartarFalhasDaFila,
+  executarSerializado,
+} from '../services/fila';
 import {
-  carregarTodosDoBackend,
-  verificarConexao,
-  criar as apiCriar,
-  atualizar as apiAtualizar,
-  remover as apiRemover,
-  atualizarParcial as apiPatch,
-  ENDPOINTS,
-} from '../services/api';
+  assinar,
+  obterEstado,
+  definirOnline,
+  sincronizar,
+  iniciarMonitoramento,
+  atualizarContagens,
+  agendarProcessamento,
+} from '../services/sincronizacao';
 import {
   verificarExclusaoCategoria,
   verificarExclusaoUsuario,
@@ -47,12 +51,16 @@ import { hojeIso } from '../utils/financeiro';
 import { useTema } from '../theme/useTema';
 
 /**
- * Camada de acesso a dados da aplicação — Etapas 4, 5 e 8.
+ * Camada de acesso a dados da aplicação — fachada sobre os serviços.
  *
- * Integra três camadas de dados com integridade referencial:
- *   1. Backend (JSON Server) — fonte de verdade quando online.
- *   2. AsyncStorage — cache local e fallback offline (Etapa 04).
- *   3. Seed (seed.js) — dados de demonstração para inicialização.
+ * Expõe o estado das coleções e as ações das telas. Cada ação:
+ *   1. calcula o novo valor a partir do estado atual (colecoesRef);
+ *   2. publica-o no estado React (a tela muda na hora);
+ *   3. entrega coleções e operações remotas ao repositório, que grava a fila
+ *      e o AsyncStorage. O envio ao servidor é feito pela sincronização.
+ *
+ * Nenhuma ação fala com a API diretamente. Os dados do servidor só
+ * substituem os locais quando não há nada pendente nem recusado.
  */
 
 const DadosContext = createContext(null);
@@ -81,14 +89,20 @@ const NOMES_COLECOES = [
   'pagamentos',
 ];
 
-const chaveStorageDe = (nome) => CHAVES_STORAGE[nome.toUpperCase()];
-
 function extrairColecoes(dados) {
   return NOMES_COLECOES.reduce((acc, nome) => ({ ...acc, [nome]: dados[nome] }), {});
 }
 
+// A tela já mudou; a gravação segue em segundo plano e falhas são registradas.
+function persistir(colecoes, operacoes) {
+  gravar(colecoes, operacoes).catch((erro) =>
+    console.warn('[DadosContext] Falha ao gravar alteração no aparelho:', erro.message)
+  );
+}
+
 export function DadosProvider({ children, dadosIniciais }) {
   const temDadosInjetados = Boolean(dadosIniciais);
+  const onlineInjetado = Boolean(dadosIniciais?.online);
 
   const [categorias, setCategorias] = useState(dadosIniciais?.categorias ?? categoriasIniciais);
   const [usuarios, setUsuarios] = useState(dadosIniciais?.usuarios ?? usuariosIniciais);
@@ -101,12 +115,13 @@ export function DadosProvider({ children, dadosIniciais }) {
   const [pagamentos, setPagamentos] = useState(dadosIniciais?.pagamentos ?? pagamentosIniciais);
 
   const [carregando, setCarregando] = useState(!temDadosInjetados);
-  const [online, setOnline] = useState(Boolean(dadosIniciais?.online));
   const [fonteInicial, setFonteInicial] = useState(dadosIniciais?.fonteInicial ?? 'local');
   // Tela de carregamento acompanha o tema (o provider fica dentro de PreferenciasProvider).
   const { cores, tipografia } = useTema();
 
-  const onlineRef = useRef(Boolean(dadosIniciais?.online));
+  // Fonte única de "online", pendências e falhas: o serviço de sincronização.
+  const sincronizacao = useSyncExternalStore(assinar, obterEstado, obterEstado);
+  const { online, pendentes, falhas, sincronizando } = sincronizacao;
 
   // Espelho síncrono das coleções. As ações leem daqui (e não do estado do
   // último render) para que duas ações no mesmo evento vejam o resultado uma
@@ -140,75 +155,56 @@ export function DadosProvider({ children, dadosIniciais }) {
     [definirColecoes]
   );
 
-  // ---- Carga inicial: tenta backend → fallback AsyncStorage ----
+  const aplicarDadosDoServidor = useCallback(
+    (dados) => definirColecoes(extrairColecoes(dados)),
+    [definirColecoes]
+  );
+
+  // Dados injetados (testes e demonstrações) definem o estado de conexão inicial.
+  useEffect(() => {
+    if (temDadosInjetados) definirOnline(onlineInjetado);
+  }, [temDadosInjetados, onlineInjetado]);
+
+  // ---- Abertura: dados locais → envia a fila → baixa o servidor (se nada pendente) ----
   useEffect(() => {
     if (temDadosInjetados) return undefined;
 
     let montado = true;
+    const aoReceberDados = (dados) => {
+      if (montado) aplicarDadosDoServidor(dados);
+    };
 
     async function inicializarDados() {
       try {
-        const dadosBackend = await carregarTodosDoBackend();
-        if (montado) {
-          definirColecoes(extrairColecoes(dadosBackend));
-          setOnline(true);
-          onlineRef.current = true;
-          setFonteInicial('backend');
+        const dadosLocais = await carregarTodosOsDados();
+        if (montado) definirColecoes(extrairColecoes(dadosLocais));
 
-          await salvarTodosOsDados(dadosBackend);
+        const resultado = await sincronizar({ aoReceberDados });
+        if (!resultado.sucesso) {
+          console.warn('[DadosContext] Usando dados locais:', resultado.erro);
         }
-      } catch (erroBackend) {
-        console.warn('[DadosContext] Backend indisponível, carregando dados locais:', erroBackend.message);
-        try {
-          const dadosLocais = await carregarTodosOsDados();
-          if (montado) {
-            definirColecoes(extrairColecoes(dadosLocais));
-            setOnline(false);
-            onlineRef.current = false;
-            setFonteInicial('local');
-          }
-        } catch (erroLocal) {
-          console.error('[DadosContext] Erro ao carregar dados locais:', erroLocal);
-          if (montado) {
-            setOnline(false);
-            onlineRef.current = false;
-          }
-        }
+        if (montado) setFonteInicial(resultado.sucesso ? 'backend' : 'local');
+      } catch (erro) {
+        console.error('[DadosContext] Erro ao carregar os dados:', erro);
       } finally {
-        if (montado) {
-          setCarregando(false);
-        }
+        if (montado) setCarregando(false);
       }
     }
 
     inicializarDados();
+    // Verificação periódica: reconecta, reenvia pendências e baixa o servidor.
+    const pararMonitoramento = iniciarMonitoramento({ aoReceberDados });
+
     return () => {
       montado = false;
+      pararMonitoramento();
     };
-  }, [temDadosInjetados, definirColecoes]);
-
-  // ---- Verificação periódica de conectividade (a cada 30s) ----
-  useEffect(() => {
-    if (temDadosInjetados) return undefined;
-
-    const intervalo = setInterval(async () => {
-      const conectado = await verificarConexao();
-      setOnline(conectado);
-      onlineRef.current = conectado;
-    }, 30000);
-
-    if (typeof intervalo?.unref === 'function') {
-      intervalo.unref();
-    }
-
-    return () => clearInterval(intervalo);
-  }, [temDadosInjetados]);
+  }, [temDadosInjetados, definirColecoes, aplicarDadosDoServidor]);
 
   // ---- CRUD genérico ----
   // Cada operação lê a coleção atual do ref, calcula o novo valor, publica-o
-  // (definirColecao) e só então grava no AsyncStorage e chama a API. Nenhum
-  // efeito colateral roda dentro de um updater de setState: o React pode
-  // adiar, repetir (StrictMode) ou descartar essas funções.
+  // e entrega a gravação ao repositório. Nenhum efeito colateral roda dentro
+  // de um updater de setState.
   const criarRegistro = useCallback((nome, prefixo, dados) => {
     if (!dados || typeof dados !== 'object') {
       throw new Error('Dados inválidos para criação de registro.');
@@ -216,14 +212,7 @@ export function DadosProvider({ children, dadosIniciais }) {
     const registro = { ...dados, id: novoId(prefixo) };
     const novo = [...colecoesRef.current[nome], registro];
     definirColecao(nome, novo);
-    salvarColecao(chaveStorageDe(nome), novo);
-
-    const endpoint = PREFIXO_ENDPOINT[prefixo];
-    if (endpoint && onlineRef.current) {
-      apiCriar(endpoint, registro).catch((err) =>
-        console.warn(`[API] Falha ao criar em ${endpoint}:`, err.message)
-      );
-    }
+    persistir({ [nome]: novo }, [op.criar(PREFIXO_ENDPOINT[prefixo], registro)]);
     return registro;
   }, [definirColecao]);
 
@@ -236,14 +225,7 @@ export function DadosProvider({ children, dadosIniciais }) {
     const atualizado = { ...existente, ...dados, id: existente.id };
     const novo = atual.map((item) => (item.id === id ? atualizado : item));
     definirColecao(nome, novo);
-    salvarColecao(chaveStorageDe(nome), novo);
-
-    const endpoint = PREFIXO_ENDPOINT[prefixo];
-    if (endpoint && onlineRef.current) {
-      apiAtualizar(endpoint, id, atualizado).catch((err) =>
-        console.warn(`[API] Falha ao atualizar em ${endpoint}/${id}:`, err.message)
-      );
-    }
+    persistir({ [nome]: novo }, [op.substituir(PREFIXO_ENDPOINT[prefixo], id, atualizado)]);
     return atualizado;
   }, [definirColecao]);
 
@@ -251,14 +233,7 @@ export function DadosProvider({ children, dadosIniciais }) {
     if (!id) return;
     const novo = colecoesRef.current[nome].filter((item) => item.id !== id);
     definirColecao(nome, novo);
-    salvarColecao(chaveStorageDe(nome), novo);
-
-    const endpoint = PREFIXO_ENDPOINT[prefixo];
-    if (endpoint && onlineRef.current) {
-      apiRemover(endpoint, id).catch((err) =>
-        console.warn(`[API] Falha ao remover ${endpoint}/${id}:`, err.message)
-      );
-    }
+    persistir({ [nome]: novo }, [op.remover(PREFIXO_ENDPOINT[prefixo], id)]);
   }, [definirColecao]);
 
   const crudCategoriasBase = useMemo(() => ({
@@ -325,7 +300,7 @@ export function DadosProvider({ children, dadosIniciais }) {
     remover: excluirUsuario,
   }), [crudUsuariosBase, excluirUsuario]);
 
-  // ---- Remoções em cascata com backend + persistência ----
+  // ---- Remoções em cascata (filhos antes do pai, na fila) ----
   const removerCurso = useCallback((id) => {
     if (!id) return;
     const atual = colecoesRef.current;
@@ -340,14 +315,12 @@ export function DadosProvider({ children, dadosIniciais }) {
       cursos: atual.cursos.filter((c) => c.id !== id),
     };
     definirColecoes(novo);
-    Object.entries(novo).forEach(([nome, valor]) => salvarColecao(chaveStorageDe(nome), valor));
-
-    if (onlineRef.current) {
-      aulasRemovidas.forEach((a) => apiRemover(ENDPOINTS.AULAS, a.id).catch(() => {}));
-      modulosDoCurso.forEach((mId) => apiRemover(ENDPOINTS.MODULOS, mId).catch(() => {}));
-      matriculasRemovidas.forEach((mat) => apiRemover(ENDPOINTS.MATRICULAS, mat.id).catch(() => {}));
-      apiRemover(ENDPOINTS.CURSOS, id).catch(() => {});
-    }
+    persistir(novo, [
+      ...aulasRemovidas.map((a) => op.remover(ENDPOINTS.AULAS, a.id)),
+      ...modulosDoCurso.map((mId) => op.remover(ENDPOINTS.MODULOS, mId)),
+      ...matriculasRemovidas.map((mat) => op.remover(ENDPOINTS.MATRICULAS, mat.id)),
+      op.remover(ENDPOINTS.CURSOS, id),
+    ]);
   }, [definirColecoes]);
 
   const removerModulo = useCallback((id) => {
@@ -360,102 +333,106 @@ export function DadosProvider({ children, dadosIniciais }) {
       modulos: atual.modulos.filter((m) => m.id !== id),
     };
     definirColecoes(novo);
-    salvarColecao(CHAVES_STORAGE.AULAS, novo.aulas);
-    salvarColecao(CHAVES_STORAGE.MODULOS, novo.modulos);
-
-    if (onlineRef.current) {
-      aulasRemovidas.forEach((a) => apiRemover(ENDPOINTS.AULAS, a.id).catch(() => {}));
-      apiRemover(ENDPOINTS.MODULOS, id).catch(() => {});
-    }
+    persistir(novo, [
+      ...aulasRemovidas.map((a) => op.remover(ENDPOINTS.AULAS, a.id)),
+      op.remover(ENDPOINTS.MODULOS, id),
+    ]);
   }, [definirColecoes]);
 
-  // ---- Regras de negócio com backend ----
+  // ---- Regras de negócio ----
   const alternarConclusao = useCallback((matriculaId) => {
     if (!matriculaId) return;
     const novo = aplicarAlternanciaConclusao(colecoesRef.current.matriculas, matriculaId);
-    definirColecao('matriculas', novo);
-    salvarColecao(CHAVES_STORAGE.MATRICULAS, novo);
-
     const matricula = novo.find((m) => m.id === matriculaId);
-    if (onlineRef.current && matricula) {
-      apiPatch(ENDPOINTS.MATRICULAS, matriculaId, {
+    if (!matricula) return;
+    definirColecao('matriculas', novo);
+    persistir({ matriculas: novo }, [
+      op.alterar(ENDPOINTS.MATRICULAS, matriculaId, {
         concluida: matricula.concluida,
         certificadoEmitido: matricula.certificadoEmitido,
         dataEmissao: matricula.dataEmissao ?? null,
-      }).catch(() => {});
-    }
+      }),
+    ]);
   }, [definirColecao]);
 
   const emitirCertificado = useCallback((matriculaId) => {
-    const resultado = aplicarEmissaoCertificado(colecoesRef.current.matriculas, matriculaId, hojeIso());
+    const anteriores = colecoesRef.current.matriculas;
+    const resultado = aplicarEmissaoCertificado(anteriores, matriculaId, hojeIso());
     if (!resultado.emitido) {
       return { ok: false, motivo: resultado.motivo };
     }
-    definirColecao('matriculas', resultado.matriculas);
-    salvarColecao(CHAVES_STORAGE.MATRICULAS, resultado.matriculas);
+    // Certificado já emitido: nada muda e nada é enviado.
+    if (resultado.matriculas === anteriores) return { ok: true, motivo: null };
 
-    // Certificado já emitido mantém a data original.
     const emitida = resultado.matriculas.find((m) => m.id === matriculaId);
-    if (onlineRef.current) {
-      apiPatch(ENDPOINTS.MATRICULAS, matriculaId, {
+    definirColecao('matriculas', resultado.matriculas);
+    persistir({ matriculas: resultado.matriculas }, [
+      op.alterar(ENDPOINTS.MATRICULAS, matriculaId, {
         certificadoEmitido: true,
         dataEmissao: emitida?.dataEmissao ?? null,
-      }).catch(() => {});
-    }
+      }),
+    ]);
     return { ok: true, motivo: null };
   }, [definirColecao]);
 
   const alternarAssinatura = useCallback((assinaturaId) => {
     if (!assinaturaId) return;
+    const assinatura = colecoesRef.current.assinaturas.find((a) => a.id === assinaturaId);
+    if (!assinatura) return;
+    const ativa = !assinatura.ativa;
     const novo = colecoesRef.current.assinaturas.map((a) =>
-      a.id === assinaturaId ? { ...a, ativa: !a.ativa } : a
+      a.id === assinaturaId ? { ...a, ativa } : a
     );
     definirColecao('assinaturas', novo);
-    salvarColecao(CHAVES_STORAGE.ASSINATURAS, novo);
-
-    const assinatura = novo.find((a) => a.id === assinaturaId);
-    if (onlineRef.current && assinatura) {
-      apiPatch(ENDPOINTS.ASSINATURAS, assinaturaId, { ativa: assinatura.ativa }).catch(() => {});
-    }
+    persistir({ assinaturas: novo }, [op.alterar(ENDPOINTS.ASSINATURAS, assinaturaId, { ativa })]);
   }, [definirColecao]);
 
   const registrarPagamento = useCallback((pagamentoId) => {
     if (!pagamentoId) return;
+    const pagamento = colecoesRef.current.pagamentos.find((p) => p.id === pagamentoId);
+    // Já pago: nada muda (reenviar sobrescreveria a data do recebimento no servidor).
+    if (!pagamento || pagamento.status === 'Pago') return;
     // Grava a data do recebimento: é ela que posiciona a receita no
     // tempo no dashboard financeiro (o campo `data` é o vencimento).
     const alteracao = { status: 'Pago', dataPagamento: hojeIso() };
     const novo = colecoesRef.current.pagamentos.map((p) =>
-      p.id === pagamentoId && p.status !== 'Pago' ? { ...p, ...alteracao } : p
+      p.id === pagamentoId ? { ...p, ...alteracao } : p
     );
     definirColecao('pagamentos', novo);
-    salvarColecao(CHAVES_STORAGE.PAGAMENTOS, novo);
-
-    if (onlineRef.current) {
-      apiPatch(ENDPOINTS.PAGAMENTOS, pagamentoId, alteracao).catch(() => {});
-    }
+    persistir({ pagamentos: novo }, [op.alterar(ENDPOINTS.PAGAMENTOS, pagamentoId, alteracao)]);
   }, [definirColecao]);
 
-  // ---- Sincronização manual com o backend ----
+  // ---- Sincronização manual (botão "Sincronizar com servidor") ----
   const sincronizarComBackend = useCallback(async () => {
-    try {
-      const dados = await carregarTodosDoBackend();
-      definirColecoes(extrairColecoes(dados));
-      setOnline(true);
-      onlineRef.current = true;
-      await salvarTodosOsDados(dados);
-      return { sucesso: true };
-    } catch (erro) {
-      console.warn('[DadosContext] Falha ao sincronizar:', erro.message);
-      setOnline(false);
-      onlineRef.current = false;
-      return { sucesso: false, erro: erro.message };
+    const resultado = await sincronizar({ aoReceberDados: aplicarDadosDoServidor });
+    if (!resultado.sucesso) {
+      console.warn('[DadosContext] Sincronização incompleta:', resultado.erro);
     }
-  }, [definirColecoes]);
+    return { sucesso: resultado.sucesso, erro: resultado.erro, pendentes: resultado.pendentes };
+  }, [aplicarDadosDoServidor]);
+
+  // ---- Alterações recusadas pelo servidor ----
+  const tentarFalhasNovamente = useCallback(async () => {
+    await devolverFalhas();
+    await atualizarContagens();
+    agendarProcessamento();
+  }, []);
+
+  const descartarFalhas = useCallback(async () => {
+    await descartarFalhasDaFila();
+    await atualizarContagens();
+  }, []);
 
   // ---- Restauração dos dados iniciais de demonstração ----
+  // Só no aparelho: descarta pendências e recusas. Com o servidor conectado,
+  // os dados dele voltam na próxima sincronização.
   const restaurarPadroes = useCallback(async () => {
-    const padroes = await restaurarDadosIniciais();
+    anunciarAlteracao(); // invalida um download em andamento
+    await limparFila();
+    await descartarFalhasDaFila();
+    const padroes = await executarSerializado(() => restaurarDadosIniciais());
     definirColecoes(extrairColecoes(padroes));
+    await atualizarContagens();
     return padroes;
   }, [definirColecoes]);
 
@@ -501,6 +478,9 @@ export function DadosProvider({ children, dadosIniciais }) {
       carregando,
       online,
       fonteInicial,
+      pendentes,
+      falhas,
+      sincronizando,
       crudCategorias,
       crudCursos,
       crudUsuarios,
@@ -516,6 +496,8 @@ export function DadosProvider({ children, dadosIniciais }) {
       alternarAssinatura,
       registrarPagamento,
       sincronizarComBackend,
+      tentarFalhasNovamente,
+      descartarFalhas,
       restaurarPadroes,
       ...consultas,
     }),
@@ -532,6 +514,9 @@ export function DadosProvider({ children, dadosIniciais }) {
       carregando,
       online,
       fonteInicial,
+      pendentes,
+      falhas,
+      sincronizando,
       crudCategorias,
       crudCursos,
       crudUsuarios,
@@ -547,6 +532,8 @@ export function DadosProvider({ children, dadosIniciais }) {
       alternarAssinatura,
       registrarPagamento,
       sincronizarComBackend,
+      tentarFalhasNovamente,
+      descartarFalhas,
       restaurarPadroes,
       consultas,
     ]
