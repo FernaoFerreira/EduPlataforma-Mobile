@@ -266,10 +266,10 @@ export function formatarTextoCertificado({ aluno, curso, matricula, professor })
   const tituloCurso = curso?.titulo || 'Curso de Capacitação';
   const cargaHoraria = curso?.cargaHoraria || 0;
   const nomeProfessor = professor?.nome || 'Coordenação Pedagógica';
-  const dataConclusao = matricula?.data
-    ? formatarData(matricula.data)
-    : new Date().toLocaleDateString('pt-BR');
-  const codigoAutenticacao = matricula?.id || 'EDU-CERT';
+  const linhaEmissao = matricula?.dataEmissao
+    ? `Data de emissão: ${formatarData(matricula.dataEmissao)}`
+    : 'Data de emissão não registrada';
+  const codigoReferencia = matricula?.id || 'EDU-CERT';
 
   return `🎓 CERTIFICADO DE CONCLUSÃO — EduPlataforma Mobile
 
@@ -277,11 +277,8 @@ Certificamos que ${nomeAluno} concluiu com aproveitamento o curso:
 "${tituloCurso}" (${cargaHoraria} horas).
 
 • Responsável: ${nomeProfessor}
-• Data de emissão: ${dataConclusao}
-• Código de validação: ${codigoAutenticacao}
-
-Verifique a autenticidade deste certificado em:
-https://eduplataforma.app/validar/${codigoAutenticacao}`;
+• ${linhaEmissao}
+• Código de referência: ${codigoReferencia}`;
 }
 
 /**
@@ -290,9 +287,8 @@ https://eduplataforma.app/validar/${codigoAutenticacao}`;
 export async function compartilharCertificado({ aluno, curso, matricula, professor }) {
   const mensagem = formatarTextoCertificado({ aluno, curso, matricula, professor });
   const titulo = `Certificado de Conclusão - ${curso?.titulo || 'EduPlataforma'}`;
-  const url = `https://eduplataforma.app/validar/${matricula?.id || ''}`;
 
-  return await compartilharTexto({ titulo, mensagem, url });
+  return await compartilharTexto({ titulo, mensagem });
 }
 
 /**
@@ -344,7 +340,7 @@ export async function compartilharCurso({ curso, professor, categoria }) {
  * @returns {Promise<{ sucesso: boolean, documento?: object, mensagem: string }>}
  */
 export async function exportarCertificadoLocal({ matricula, aluno, curso, professor }) {
-  // 1. Geração do registro digital do certificado com hash de autenticidade
+  // 1. Geração do registro digital do certificado com código de referência
   const dataExportacao = new Date().toISOString();
   const identificadorArquivo = `CERT-${matricula.id}-${Date.now()}`;
   const documento = {
@@ -354,10 +350,10 @@ export async function exportarCertificadoLocal({ matricula, aluno, curso, profes
     cursoTitulo: curso?.titulo || 'Curso',
     cargaHoraria: curso?.cargaHoraria || 0,
     professorNome: professor?.nome || 'EduPlataforma',
-    dataEmissao: matricula.data,
+    dataEmissao: matricula.dataEmissao ?? null,
     dataExportacao,
     formato: 'JSON-CERT-DIGITAL',
-    hashAutenticidade: `SHA256-${matricula.id.slice(0, 8)}-${Date.now().toString(36).toUpperCase()}`,
+    codigoReferencia: `REF-${matricula.id.slice(0, 8)}-${Date.now().toString(36).toUpperCase()}`,
     tamanhoBytes: 1024 + (curso?.titulo?.length || 0) * 4,
   };
 

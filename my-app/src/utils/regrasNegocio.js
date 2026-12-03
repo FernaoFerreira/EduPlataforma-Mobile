@@ -61,16 +61,66 @@ export function verificarExclusaoUsuario(usuario, { cursos = [], matriculas = []
   return { permitido: true, motivo: null };
 }
 
+/**
+ * Verifica se a pessoa pode trocar de perfil sem deixar vínculos inválidos:
+ * cursos exigem um Professor responsável; matrículas e assinaturas exigem um Aluno.
+ */
+export function verificarTrocaPerfil(usuario, novoPerfil, { cursos = [], matriculas = [], assinaturas = [] } = {}) {
+  if (!usuario) {
+    return { permitido: false, motivo: 'Pessoa não encontrada.' };
+  }
+  if (novoPerfil === usuario.perfil) {
+    return { permitido: true, motivo: null };
+  }
+
+  if (novoPerfil !== 'Professor') {
+    const totalCursos = cursos.filter((c) => c.professorId === usuario.id).length;
+    if (totalCursos > 0) {
+      return {
+        permitido: false,
+        motivo: `${usuario.nome} é responsável por ${totalCursos} curso(s). Troque o professor desses cursos antes de mudar o perfil.`,
+      };
+    }
+  }
+
+  if (novoPerfil !== 'Aluno') {
+    const totalMatriculas = matriculas.filter((m) => m.alunoId === usuario.id).length;
+    if (totalMatriculas > 0) {
+      return {
+        permitido: false,
+        motivo: `${usuario.nome} tem ${totalMatriculas} matrícula(s). Cancele-as antes de mudar o perfil.`,
+      };
+    }
+
+    const totalAssinaturas = assinaturas.filter((a) => a.alunoId === usuario.id).length;
+    if (totalAssinaturas > 0) {
+      return {
+        permitido: false,
+        motivo: `${usuario.nome} possui ${totalAssinaturas} assinatura(s) registrada(s) no financeiro. Não é possível mudar o perfil.`,
+      };
+    }
+  }
+
+  return { permitido: true, motivo: null };
+}
+
 export function aplicarAlternanciaConclusao(matriculas = [], matriculaId) {
   return matriculas.map((m) => {
     if (m.id !== matriculaId) return m;
     const concluida = !m.concluida;
-    // Desfazer a conclusão invalida o certificado emitido.
-    return { ...m, concluida, certificadoEmitido: concluida && Boolean(m.certificadoEmitido) };
+    // Desfazer a conclusão invalida o certificado emitido e sua data.
+    if (!concluida) {
+      return { ...m, concluida, certificadoEmitido: false, dataEmissao: null };
+    }
+    return { ...m, concluida, certificadoEmitido: Boolean(m.certificadoEmitido) };
   });
 }
 
-export function aplicarEmissaoCertificado(matriculas = [], matriculaId) {
+/**
+ * Marca o certificado como emitido e grava a data de emissão.
+ * @param {string} dataEmissao - Data no formato YYYY-MM-DD (informada por quem chama, para manter a função pura)
+ */
+export function aplicarEmissaoCertificado(matriculas = [], matriculaId, dataEmissao = null) {
   const alvo = matriculas.find((m) => m.id === matriculaId);
   if (!alvo) {
     return { matriculas, emitido: false, motivo: 'Matrícula não encontrada.' };
@@ -87,7 +137,7 @@ export function aplicarEmissaoCertificado(matriculas = [], matriculaId) {
   }
 
   const atualizadas = matriculas.map((m) =>
-    m.id === matriculaId ? { ...m, certificadoEmitido: true } : m
+    m.id === matriculaId ? { ...m, certificadoEmitido: true, dataEmissao } : m
   );
   return { matriculas: atualizadas, emitido: true, motivo: null };
 }

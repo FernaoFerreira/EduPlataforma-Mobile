@@ -2,6 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render, act } from '@testing-library/react-native';
 import { DadosProvider, useDados } from '../context/DadosContext';
+import { hojeIso } from '../utils/financeiro';
 
 async function capturarContexto(dadosIniciais = {}) {
   let referencia = null;
@@ -192,6 +193,7 @@ describe('DadosContext — CRUD, relacionamentos e regras de negócio', () => {
     });
     expect(emissaoOk.ok).toBe(true);
     expect(obter().matriculas.find((m) => m.id === 'mat-2').certificadoEmitido).toBe(true);
+    expect(obter().matriculas.find((m) => m.id === 'mat-2').dataEmissao).toBe(hojeIso());
 
     // Desfazer conclusão invalida o certificado automaticamente
     await act(async () => {
@@ -200,6 +202,7 @@ describe('DadosContext — CRUD, relacionamentos e regras de negócio', () => {
     const reaberta = obter().matriculas.find((m) => m.id === 'mat-2');
     expect(reaberta.concluida).toBe(false);
     expect(reaberta.certificadoEmitido).toBe(false);
+    expect(reaberta.dataEmissao).toBeNull();
   });
 
   it('gerencia assinaturas, registro de pagamentos e cálculo de receitas', async () => {

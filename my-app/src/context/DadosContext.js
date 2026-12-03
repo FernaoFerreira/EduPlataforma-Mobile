@@ -392,6 +392,7 @@ export function DadosProvider({ children, dadosIniciais }) {
         apiPatch(ENDPOINTS.MATRICULAS, matriculaId, {
           concluida: matricula.concluida,
           certificadoEmitido: matricula.certificadoEmitido,
+          dataEmissao: matricula.dataEmissao ?? null,
         }).catch(() => {});
       }
 
@@ -404,12 +405,18 @@ export function DadosProvider({ children, dadosIniciais }) {
     if (!previa.emitido) {
       return { ok: false, motivo: previa.motivo };
     }
+    const dataEmissao = hojeIso();
     setMatriculas((atual) => {
-      const resultado = aplicarEmissaoCertificado(atual, matriculaId);
+      const resultado = aplicarEmissaoCertificado(atual, matriculaId, dataEmissao);
       salvarColecao(CHAVES_STORAGE.MATRICULAS, resultado.matriculas);
 
+      // Certificado já emitido mantém a data original.
+      const emitida = resultado.matriculas.find((m) => m.id === matriculaId);
       if (onlineRef.current) {
-        apiPatch(ENDPOINTS.MATRICULAS, matriculaId, { certificadoEmitido: true }).catch(() => {});
+        apiPatch(ENDPOINTS.MATRICULAS, matriculaId, {
+          certificadoEmitido: true,
+          dataEmissao: emitida?.dataEmissao ?? null,
+        }).catch(() => {});
       }
 
       return resultado.matriculas;

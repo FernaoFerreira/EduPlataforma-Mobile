@@ -318,9 +318,17 @@ describe('Telas e fluxos completos do sistema', () => {
     await unmountForm();
 
     const navEdit = criarNavegacaoMock();
-    const { getByRole: getRoleEdit } = await renderComProvedores(
+    const { getByRole: getRoleEdit, getByText: getTextEdit } = await renderComProvedores(
       <UsuarioFormScreen navigation={navEdit} route={{ params: { usuarioId: 'usr-1' } }} />
     );
+
+    // Ana é responsável por cursos: não pode virar Aluno
+    await fireEvent.press(getRoleEdit('radio', { name: 'Aluno' }));
+    await fireEvent.press(getRoleEdit('button', { name: 'Salvar alterações' }));
+    expect(getTextEdit(/Ana Ribeiro é responsável por 2 curso\(s\)/)).toBeTruthy();
+    expect(navEdit.goBack).not.toHaveBeenCalled();
+
+    await fireEvent.press(getRoleEdit('radio', { name: 'Professor' }));
     await fireEvent.press(getRoleEdit('button', { name: 'Salvar alterações' }));
     expect(navEdit.goBack).toHaveBeenCalledTimes(1);
 
@@ -382,9 +390,17 @@ describe('Telas e fluxos completos do sistema', () => {
     expect(getTextCert('A emissão marca a matrícula como certificada para liberar o compartilhamento.')).toBeTruthy();
     await fireEvent.press(getRoleCert('button', { name: 'Emitir certificado' }));
     expect(getTextCert('Certificado emitido e disponível')).toBeTruthy();
+    expect(getTextCert(/^Emitido em \d{2}\/\d{2}\/\d{4}$/)).toBeTruthy();
     await fireEvent.press(getRoleCert('button', { name: 'Compartilhar certificado' }));
     await fireEvent.press(getRoleCert('button', { name: 'Registrar cópia no app' }));
     await unmountCert();
+
+    // Certificado antigo (mat-1), emitido antes de a data ser gravada
+    const { getByText: getTextAntigo, unmount: unmountAntigo } = await renderComProvedores(
+      <CertificadoScreen navigation={navCert} route={{ params: { matriculaId: 'mat-1' } }} />
+    );
+    expect(getTextAntigo('Data de emissão não registrada')).toBeTruthy();
+    await unmountAntigo();
 
     // CertificadoScreen com matrícula inexistente
     const { getByText: getCertVazio } = await renderComProvedores(

@@ -7,6 +7,7 @@ import Botao from '../components/Botao';
 import { useDados } from '../context/DadosContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { validarUsuario, PERFIS_USUARIO } from '../utils/validadores';
+import { verificarTrocaPerfil } from '../utils/regrasNegocio';
 import { espaco } from '../theme';
 
 export default function UsuarioFormScreen({ navigation, route }) {
@@ -35,6 +36,18 @@ export default function UsuarioFormScreen({ navigation, route }) {
     if (!resultado.valido) {
       mostrar('Verifique os campos destacados.', 'erro');
       return;
+    }
+
+    if (edicao) {
+      const troca = verificarTrocaPerfil(existente, resultado.dados.perfil, {
+        cursos: dados.cursos,
+        matriculas: dados.matriculas,
+        assinaturas: dados.assinaturas,
+      });
+      if (!troca.permitido) {
+        mostrar(troca.motivo, 'erro');
+        return;
+      }
     }
 
     if (edicao) dados.crudUsuarios.atualizar(usuarioId, resultado.dados);

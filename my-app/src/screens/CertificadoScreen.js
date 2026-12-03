@@ -115,6 +115,13 @@ export default function CertificadoScreen({ navigation, route }) {
         <Text style={estilos.rodape}>
           Matrícula em {formatarData(matricula.data)}
         </Text>
+        {matricula.certificadoEmitido && (
+          <Text style={estilos.rodape}>
+            {matricula.dataEmissao
+              ? `Emitido em ${formatarData(matricula.dataEmissao)}`
+              : 'Data de emissão não registrada'}
+          </Text>
+        )}
       </View>
 
       <Cartao estilo={{ marginTop: espaco.lg }}>

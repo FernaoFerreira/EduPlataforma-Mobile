@@ -125,8 +125,14 @@ describe('ETAPA 07 — Recursos do Dispositivo: Compartilhamento Nativo (Share A
     assert.ok(texto.includes('React Native Avançado'));
     assert.ok(texto.includes('40 horas'));
     assert.ok(texto.includes('Prof. Carlos'));
-    assert.ok(texto.includes('mat-100'));
-    assert.ok(texto.includes('https://eduplataforma.app/validar/mat-100'));
+    assert.ok(texto.includes('Código de referência: mat-100'));
+    assert.ok(!texto.includes('https://'));
+    assert.ok(texto.includes('Data de emissão não registrada'));
+
+    const emitido = formatarTextoCertificado({
+      aluno, curso, professor, matricula: { ...matricula, dataEmissao: '2026-12-02' },
+    });
+    assert.ok(emitido.includes('Data de emissão: 02/12/2026'));
   });
 
   it('2. formatarTextoCurso() gera resumo com investimento, professor e ementa', () => {
@@ -361,7 +367,8 @@ describe('ETAPA 07 — Recursos do Dispositivo: Permissões, Vibração e Export
     assert.equal(vibrou, true);
     assert.ok(resultado.documento);
     assert.equal(resultado.documento.matriculaId, 'mat-888');
-    assert.ok(resultado.documento.hashAutenticidade.startsWith('SHA256-'));
+    assert.ok(resultado.documento.codigoReferencia.startsWith('REF-'));
+    assert.equal('hashAutenticidade' in resultado.documento, false);
     assert.equal(resultado.documento.formato, 'JSON-CERT-DIGITAL');
 
     // Confirma persistência do arquivo no dispositivo
